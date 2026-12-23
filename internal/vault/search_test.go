@@ -30,6 +30,7 @@ func TestSearch(t *testing.T) {
 		{Title: "Żabka Jush", Username: "anna@example.com", Password: "octopus"},
 		{Title: "Allegro", Username: "jan.nowak", Notes: "octo in the notes"},
 		{Title: "Bank", Username: "Jan.Kowalski", URL: "https://moj.bank.pl"},
+		{Title: "Pływalnia Łódź"},
 	} {
 		save(t, v, f)
 	}
@@ -38,10 +39,13 @@ func TestSearch(t *testing.T) {
 		name, query string
 		want        []string
 	}{
-		{"empty query lists everything by title", "", []string{"Allegro", "Bank", "github", "Żabka Jush"}},
-		{"only spaces", "  ", []string{"Allegro", "Bank", "github", "Żabka Jush"}},
+		{"empty query lists everything by title", "", []string{"Allegro", "Bank", "github", "Pływalnia Łódź", "Żabka Jush"}},
+		{"only spaces", "  ", []string{"Allegro", "Bank", "github", "Pływalnia Łódź", "Żabka Jush"}},
 		{"part of the title, other case", "GIT", []string{"github"}},
 		{"Polish letters, other case", "żABKA", []string{"Żabka Jush"}},
+		{"without Polish letters", "zabka", []string{"Żabka Jush"}},
+		{"without Polish letters, all of them", "plywalnia lodz", []string{"Pływalnia Łódź"}},
+		{"with accents that are not in the title", "bánk", []string{"Bank"}},
 		{"username", "jan", []string{"Allegro", "Bank"}},
 		{"address", "moj.bank", []string{"Bank"}},
 		{"folder", "work", []string{"github"}},

@@ -4,9 +4,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Summary is the part of an entry that the list shows. It has no password on
@@ -41,7 +43,7 @@ func (v *Vault) Search(query string) ([]Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	words := strings.Fields(strings.ToLower(query))
+	words := strings.Fields(fold(query))
 	found := []Summary{}
 	for _, row := range rows {
 		var s Summary
@@ -58,11 +60,25 @@ func (v *Vault) Search(query string) ([]Summary, error) {
 }
 
 func (s Summary) matches(words []string) bool {
-	text := strings.ToLower(strings.Join([]string{s.Title, s.Username, s.URL, s.Folder}, "\n"))
+	text := fold(strings.Join([]string{s.Title, s.Username, s.URL, s.Folder}, "\n"))
 	for _, word := range words {
 		if !strings.Contains(text, word) {
 			return false
 		}
 	}
 	return true
+}
+
+// fold turns a text into small letters without accents, so that "zabka" finds "Żabka".
+func fold(text string) string {
+	apart := norm.NFD.String(strings.ToLower(text)) // ż becomes z and a separate dot
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == 'ł': // the only Polish letter that does not come apart
+			return 'l'
+		case unicode.Is(unicode.Mn, r): // a dot, an accent or a tail
+			return -1
+		}
+		return r
+	}, apart)
 }
