@@ -46,6 +46,21 @@ export default function Vault({ path }: { path: string }) {
     return () => removeEventListener("keydown", shortcut);
   }, []);
 
+  useEffect(() => {
+    // A password selected and copied by hand gets the same protection as with the Copy button.
+    function onCopy(event: ClipboardEvent) {
+      const text = String(getSelection());
+      if (!text) return;
+      event.preventDefault();
+      run(async () => {
+        await Service.CopyText(text);
+        copied("the selected text");
+      });
+    }
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  }, []);
+
   const ready = entries !== undefined;
   useEffect(() => {
     if (!editing) search.current?.focus();
@@ -59,11 +74,15 @@ export default function Vault({ path }: { path: string }) {
     setPage("entry");
   }
 
+  function copied(what: string) {
+    setNotice((n) => ({ text: `Copied ${what}. It can be pasted for 20 seconds.`, number: n.number + 1 }));
+  }
+
   function copy(entry: Summary, what: Copied) {
     if (entry.damaged) return;
     run(async () => {
       await (what === "password" ? Service.CopyPassword(entry.id) : Service.CopyUsername(entry.id));
-      setNotice((n) => ({ text: `Copied the ${what} of ${entry.title}. It can be pasted for 20 seconds.`, number: n.number + 1 }));
+      copied(`the ${what} of ${entry.title}`);
     });
   }
 
