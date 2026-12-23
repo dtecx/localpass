@@ -1,7 +1,8 @@
 """Draws the marbled paper used by the interface and the program icon.
 
     pip install numpy pillow
-    python tools/marbling.py
+    python tools/marbling.py             # everything, about a minute
+    python tools/marbling.py edge        # only one of: cover, edge, icon
 
 Old account books had marbled edges, so that a missing or replaced page showed
 as a break in the pattern. The list of entries uses the same idea.
@@ -14,6 +15,7 @@ that the pixel came from.
 """
 
 import multiprocessing
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -24,9 +26,7 @@ ASSETS = ROOT / "frontend" / "src" / "assets"
 
 WATER = "#0C4A4E"  # petrol, also the colour of the program window
 INKS = [WATER, "#E4573D", "#F4BE5E", "#BFE0D6", "#F7F5EE"]
-SHARES = [3.4, 2, 1.7, 2, 1.4]  # how often each ink is dropped
-
-WIDTH, HEIGHT = 6.4, 4.0  # size of the sheet, in the units of the operations below
+WIDTH = 6.4  # of a sheet, in the units of the operations below
 SUPERSAMPLING = 2
 
 
@@ -49,22 +49,23 @@ def curl(x, y, radius, turn, stiffness):
     return "curl", x, y, radius, turn, stiffness
 
 
-def sheet(seed):
-    """The operations that make one sheet of marbled paper."""
-    rng = np.random.default_rng(seed)
+def sheet(height=4.0, water=3.4):
+    """The operations that make one sheet of marbled paper. More water means more petrol."""
+    rng = np.random.default_rng(23)  # chosen by eye from a few dozen
+    shares = np.array([water, 2, 1.7, 2, 1.4])  # how often each ink is dropped
     operations = []
-    for _ in range(330):
+    for _ in range(round(82.5 * height)):
         operations.append(drop(
-            rng.uniform(-0.35 * WIDTH, 1.35 * WIDTH), rng.uniform(-0.45 * HEIGHT, 1.45 * HEIGHT),
-            rng.uniform(0.12, 0.44), int(rng.choice(len(INKS), p=np.array(SHARES) / sum(SHARES)))))
+            rng.uniform(-0.35 * WIDTH, 1.35 * WIDTH), rng.uniform(-1.8, height + 1.8),
+            rng.uniform(0.12, 0.44), int(rng.choice(len(INKS), p=shares / shares.sum()))))
     operations.append(rake(0.18, 1.35, rng.uniform(0, 1.3), 1.9, 2.2))
     operations.append(wave(1.2, 0.3, 2.6, rng.uniform(0, 6)))
     operations.append(rake(1.7, 1.5, rng.uniform(0, 1.5), 1.4, 2.0))
     operations.append(wave(0.2, 0.2, 1.9, rng.uniform(0, 6)))
 
     centres = []  # curls of different sizes that keep their distance
-    while len(centres) < 15:
-        x, y = rng.uniform(-0.8, WIDTH + 0.8), rng.uniform(-0.8, HEIGHT + 0.8)
+    while len(centres) < round(3.75 * height):
+        x, y = rng.uniform(-0.8, WIDTH + 0.8), rng.uniform(-0.8, height + 0.8)
         if all((x - a) ** 2 + (y - b) ** 2 > 1.25 ** 2 for a, b in centres):
             centres.append((x, y))
     for i, (x, y) in enumerate(centres):
@@ -97,15 +98,15 @@ def undo(operation, x, y):
     return cx + dx * c - dy * s, cy + dx * s + dy * c
 
 
-def render(seed, left, top, width, height, scale):
-    """Draws a part of the sheet; left and top are in pixels, scale in pixels per unit."""
+def render(operations, left, top, width, height, scale):
+    """Draws a part of a sheet; left and top are in pixels, scale in pixels per unit."""
     n = SUPERSAMPLING
     x, y = np.meshgrid((np.arange(width * n, dtype=np.float32) + 0.5) / n + left,
                        (np.arange(height * n, dtype=np.float32) + 0.5) / n + top)
     x, y = x.ravel() / scale, y.ravel() / scale
     ink = np.zeros(x.size, np.int8)  # whatever no drop covers is water, the first ink
     pixel = np.arange(x.size)
-    for operation in reversed(sheet(seed)):
+    for operation in reversed(operations):
         if operation[0] != "drop":
             x, y = undo(operation, x, y)
             continue
@@ -123,42 +124,46 @@ def render(seed, left, top, width, height, scale):
     return np.uint8(picture * 255 + 0.5)
 
 
-def render_parallel(pool, seed, left, top, width, height, scale):
+def render_parallel(pool, operations, left, top, width, height, scale):
     rows = np.linspace(0, height, 17).astype(int)
-    bands = [(seed, left, top + a, width, b - a, scale) for a, b in zip(rows, rows[1:])]
+    bands = [(operations, left, top + a, width, b - a, scale) for a, b in zip(rows, rows[1:])]
     return Image.fromarray(np.concatenate(pool.starmap(render, bands)))
+
+
+def cover(pool):
+    """The locked window."""
+    picture = render_parallel(pool, sheet(), 0, 0, 2560, 1600, 400)
+    picture.save(ASSETS / "cover.webp", quality=82, method=6)
+
+
+def edge(pool):
+    """The strip at the left side of the list."""
+    # It repeats down the whole list. Followed by its own mirror image it has no seam.
+    strip = render_parallel(pool, sheet(height=10, water=1.2), 300, 0, 84, 1400, 140)
+    tile = Image.new("RGB", (84, 2800))
+    tile.paste(strip, (0, 0))
+    tile.paste(strip.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, 1400))
+    tile.save(ASSETS / "edge.webp", quality=88, method=6)
 
 
 def icon(pool):
     """A marbled notebook cover with a paper label and a keyhole."""
     size = 1024
-    cover = render_parallel(pool, 23, 330, 60, size, size, 460)
-    mask = Image.new("L", (size, size))
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), 224, fill=255)
-    draw = ImageDraw.Draw(cover)
+    picture = render_parallel(pool, sheet(), 330, 60, size, size, 460)
+    draw = ImageDraw.Draw(picture)
     draw.rounded_rectangle((262, 222, 762, 802), 72, fill=INKS[4])
     draw.ellipse((422, 352, 602, 532), fill=WATER)
     draw.polygon([(482, 480), (542, 480), (592, 690), (432, 690)], fill=WATER)
-    cover.putalpha(mask)
-    return cover
-
-
-def main():
-    with multiprocessing.Pool(8) as pool:
-        render_parallel(pool, 23, 0, 0, 2560, 1600, 400).save(ASSETS / "cover.webp", quality=82, method=6)
-
-        # The edge repeats down the whole list. Followed by its own mirror image it has no seam.
-        edge = render_parallel(pool, 23, 60, 0, 84, 1400, 350)
-        tile = Image.new("RGB", (84, 2800))
-        tile.paste(edge, (0, 0))
-        tile.paste(edge.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, 1400))
-        tile.save(ASSETS / "edge.webp", quality=88, method=6)
-
-        picture = icon(pool)
-        picture.resize((256, 256), Image.Resampling.LANCZOS).save(
-            ROOT / "packaging" / "icon.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 256)])
-        picture.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "packaging" / "icon.png")
+    corners = Image.new("L", (size, size))
+    ImageDraw.Draw(corners).rounded_rectangle((0, 0, size - 1, size - 1), 224, fill=255)
+    picture.putalpha(corners)
+    picture.resize((256, 256), Image.Resampling.LANCZOS).save(
+        ROOT / "packaging" / "icon.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 256)])
+    picture.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "packaging" / "icon.png")
 
 
 if __name__ == "__main__":
-    main()
+    pictures = {"cover": cover, "edge": edge, "icon": icon}
+    with multiprocessing.Pool(8) as workers:
+        for name in sys.argv[1:] or pictures:
+            pictures[name](workers)

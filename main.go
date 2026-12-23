@@ -84,8 +84,8 @@ func windowOptions() application.WebviewWindowOptions {
 		Title:            "LocalPass",
 		Width:            1080,
 		Height:           720,
-		MinWidth:         760,
-		MinHeight:        540,
+		MinWidth:         820,
+		MinHeight:        640,
 		BackgroundColour: application.NewRGB(0x0C, 0x4A, 0x4E),
 		Windows: application.WindowsWindow{
 			Theme:       application.Dark, // light window buttons on the dark bar
