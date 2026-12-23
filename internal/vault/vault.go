@@ -15,7 +15,12 @@ import (
 	"unicode/utf8"
 )
 
-const minMasterLength = 12
+const (
+	minMasterLength = 12
+
+	defaultAutoLock = 5 // minutes
+	maxAutoLock     = 60
+)
 
 // Errors the user can act on. The interface shows their text as it is.
 var (
@@ -29,6 +34,7 @@ var (
 	ErrNotFound      = errors.New("this entry no longer exists")
 	ErrDamagedEntry  = errors.New("this entry is damaged and cannot be read")
 	ErrNoTitle       = errors.New("the title is required")
+	ErrAutoLockRange = fmt.Errorf("auto-lock can be set from 1 to %d minutes", maxAutoLock)
 	ErrTooLong       = fmt.Errorf("a field is longer than %d bytes", maxFieldLength)
 )
 
@@ -122,6 +128,53 @@ func (v *Vault) Locked() bool {
 	defer v.mu.Unlock()
 
 	return v.key == nil
+}
+
+// ChangeMaster replaces the master password. Entries stay as they are, because
+// only the vault key is sealed again. A copy of the file made earlier still
+// opens with the old password.
+func (v *Vault) ChangeMaster(current, next string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.key == nil {
+		return ErrLocked
+	}
+	old, err := v.store.header()
+	if err != nil {
+		return err
+	}
+	if _, err := old.openKey(current); err != nil {
+		return err
+	}
+	h, err := newHeader(next, v.key)
+	if err != nil {
+		return err
+	}
+	return v.store.updateHeader(h)
+}
+
+// AutoLockMinutes is how long the vault may stay unlocked without any activity.
+func (v *Vault) AutoLockMinutes() (int, error) {
+	minutes, err := v.store.autoLockMinutes()
+	if err != nil {
+		return 0, err
+	}
+	if minutes < 1 || minutes > maxAutoLock { // someone edited the file
+		return defaultAutoLock, nil
+	}
+	return minutes, nil
+}
+
+// SetAutoLockMinutes changes the auto-lock time. There is no "never".
+func (v *Vault) SetAutoLockMinutes(minutes int) error {
+	if minutes < 1 || minutes > maxAutoLock {
+		return ErrAutoLockRange
+	}
+	if v.Locked() {
+		return ErrLocked
+	}
+	return v.store.setAutoLockMinutes(minutes)
 }
 
 // Get returns one entry with its password.

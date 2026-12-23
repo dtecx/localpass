@@ -30,12 +30,13 @@ const formatVersion = 1
 const schema = `
 BEGIN;
 CREATE TABLE vault (
-	id             INTEGER PRIMARY KEY CHECK (id = 1), -- a file holds one vault
-	kdf_time       INTEGER NOT NULL,
-	kdf_memory_kib INTEGER NOT NULL,
-	kdf_threads    INTEGER NOT NULL,
-	salt           BLOB    NOT NULL,
-	sealed_key     BLOB    NOT NULL
+	id                INTEGER PRIMARY KEY CHECK (id = 1), -- a file holds one vault
+	kdf_time          INTEGER NOT NULL,
+	kdf_memory_kib    INTEGER NOT NULL,
+	kdf_threads       INTEGER NOT NULL,
+	salt              BLOB    NOT NULL,
+	sealed_key        BLOB    NOT NULL,
+	auto_lock_minutes INTEGER NOT NULL DEFAULT 5
 ) STRICT;
 CREATE TABLE entries (
 	id     TEXT PRIMARY KEY,
@@ -108,6 +109,23 @@ func (s *store) insertHeader(h header) error {
 	_, err := s.db.Exec(`INSERT INTO vault (id, kdf_time, kdf_memory_kib, kdf_threads, salt, sealed_key)
 		VALUES (1, ?, ?, ?, ?, ?)`,
 		h.kdf.Time, h.kdf.MemoryKiB, h.kdf.Threads, h.salt, h.sealedKey)
+	return err
+}
+
+func (s *store) updateHeader(h header) error {
+	_, err := s.db.Exec("UPDATE vault SET kdf_time = ?, kdf_memory_kib = ?, kdf_threads = ?, salt = ?, sealed_key = ?",
+		h.kdf.Time, h.kdf.MemoryKiB, h.kdf.Threads, h.salt, h.sealedKey)
+	return err
+}
+
+func (s *store) autoLockMinutes() (int, error) {
+	var minutes int
+	err := s.db.QueryRow("SELECT auto_lock_minutes FROM vault").Scan(&minutes)
+	return minutes, err
+}
+
+func (s *store) setAutoLockMinutes(minutes int) error {
+	_, err := s.db.Exec("UPDATE vault SET auto_lock_minutes = ?", minutes)
 	return err
 }
 
