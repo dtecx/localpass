@@ -44,6 +44,8 @@ const labelKey = "localpass/v1/vault-key"
 // Vault is an encrypted store of login details. It is locked when opened,
 // and it is safe to use from several goroutines.
 type Vault struct {
+	Path string // where the file is
+
 	mu    sync.Mutex
 	store *store
 	key   []byte // the vault key; nil while the vault is locked
@@ -55,7 +57,7 @@ func Open(path string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Vault{store: s}, nil
+	return &Vault{Path: path, store: s}, nil
 }
 
 // Close locks the vault and closes its file.

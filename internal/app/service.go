@@ -43,13 +43,14 @@ func (s *Service) ServiceShutdown() error {
 
 // State tells the interface which screen to show.
 type State struct {
-	Exists bool `json:"exists"`
-	Locked bool `json:"locked"`
+	Path   string `json:"path"`
+	Exists bool   `json:"exists"`
+	Locked bool   `json:"locked"`
 }
 
 func (s *Service) State() (State, error) {
 	exists, err := s.vault.Exists()
-	return State{Exists: exists, Locked: s.vault.Locked()}, err
+	return State{Path: s.vault.Path, Exists: exists, Locked: s.vault.Locked()}, err
 }
 
 // Create sets the master password of a new vault and opens it.

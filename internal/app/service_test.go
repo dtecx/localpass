@@ -204,6 +204,22 @@ func TestCopyUsesTheClipboardForALimitedTime(t *testing.T) {
 	}
 }
 
+func TestStateTellsWhereTheVaultIs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "my.vault")
+	v, err := vault.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(v, &fakeClipboard{}, func() {})
+	defer s.ServiceShutdown()
+
+	state, err := s.State()
+
+	if want := (State{Path: path, Exists: false, Locked: true}); err != nil || state != want {
+		t.Errorf("State = %+v, %v, want %+v", state, err, want)
+	}
+}
+
 func TestClosingTheProgramClearsTheClipboard(t *testing.T) {
 	f := newService(t)
 	saved, err := f.Save(Form{Title: "GitHub", Password: "s3cret"})
