@@ -30,8 +30,8 @@ type Summary struct {
 // all, also those in the trash.
 //
 // The file cannot be searched directly, because everything in it is encrypted,
-// so each search decrypts all entries. With a thousand of them it takes a few
-// milliseconds.
+// so each search decrypts all entries. With a thousand of them it takes less than
+// ten milliseconds.
 func (v *Vault) Search(query string) ([]Summary, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
