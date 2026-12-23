@@ -302,6 +302,18 @@ func TestCopyUsesTheClipboardForALimitedTime(t *testing.T) {
 	}
 }
 
+func TestEmptyFieldIsNotCopied(t *testing.T) {
+	f := newService(t)
+	f.clipboard.text = "something else"
+	id := save(t, f, vault.Fields{Title: "a"})
+
+	for _, field := range []string{"username", "password", "no-such-field"} {
+		if err := f.Copy(id, field); !errors.Is(err, ErrEmpty) || f.clipboard.text != "something else" {
+			t.Errorf("Copy(%s): %v, clipboard = %q", field, err, f.clipboard.text)
+		}
+	}
+}
+
 func TestTextSelectedByTheUserIsCopiedTheSameWay(t *testing.T) {
 	f := newService(t)
 

@@ -17,7 +17,10 @@ import (
 // clipboardTime is how long a copied password or username can be pasted.
 const clipboardTime = 20 * time.Second
 
-var ErrAddress = errors.New("this is not the address of a website")
+var (
+	ErrEmpty   = errors.New("this field is empty")
+	ErrAddress = errors.New("this is not the address of a website")
+)
 
 type clipboard interface {
 	Copy(secret string, ttl time.Duration) error
@@ -240,6 +243,9 @@ func (s *Service) Copy(id, field string) error {
 		if text, _, err = totp.Code(e.TOTP, time.Now()); err != nil {
 			return err
 		}
+	}
+	if text == "" {
+		return ErrEmpty
 	}
 	return s.clipboard.Copy(text, clipboardTime)
 }
