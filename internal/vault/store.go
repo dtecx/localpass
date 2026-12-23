@@ -1,0 +1,108 @@
+package vault
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
+)
+
+// store reads and writes the SQLite file. It only ever handles sealed data:
+// neither passwords nor keys in readable form reach this layer.
+type store struct {
+	db *sql.DB
+}
+
+// header is the only row of the vault table: everything needed to turn
+// the master password into the vault key.
+type header struct {
+	kdf       kdfParams
+	salt      []byte
+	sealedKey []byte
+}
+
+const formatVersion = 1
+
+// user_version is a number SQLite keeps in the file for the application's own use.
+const schema = `
+BEGIN;
+CREATE TABLE vault (
+	id             INTEGER PRIMARY KEY CHECK (id = 1), -- a file holds one vault
+	kdf_time       INTEGER NOT NULL,
+	kdf_memory_kib INTEGER NOT NULL,
+	kdf_threads    INTEGER NOT NULL,
+	salt           BLOB    NOT NULL,
+	sealed_key     BLOB    NOT NULL
+) STRICT;
+PRAGMA user_version = 1;
+COMMIT;`
+
+func openStore(path string) (*store, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	// secure_delete overwrites deleted rows with zeros instead of only unlinking them.
+	db, err := sql.Open("sqlite", path+"?_pragma=secure_delete(1)&_pragma=busy_timeout(2000)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // one user, so one connection; it also rules out "database is locked"
+	s := &store{db}
+	if err := s.prepareSchema(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *store) prepareSchema() error {
+	var version int
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("read the vault file: %w", err)
+	}
+	switch version {
+	case 0: // new, empty file
+		_, err := s.db.Exec(schema)
+		return err
+	case formatVersion:
+		return nil
+	default:
+		return ErrNewerFormat
+	}
+}
+
+func (s *store) hasHeader() (bool, error) {
+	var found bool
+	err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM vault)").Scan(&found)
+	return found, err
+}
+
+func (s *store) header() (header, error) {
+	var h header
+	var time, memoryKiB, threads int64
+	err := s.db.QueryRow("SELECT kdf_time, kdf_memory_kib, kdf_threads, salt, sealed_key FROM vault").
+		Scan(&time, &memoryKiB, &threads, &h.salt, &h.sealedKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return header{}, ErrNoVault
+	}
+	if err != nil {
+		return header{}, err
+	}
+	if time < 1 || time > maxTime ||
+		memoryKiB < minMemoryKiB || memoryKiB > maxMemoryKiB ||
+		threads < 1 || threads > maxThreads {
+		return header{}, ErrDamaged
+	}
+	h.kdf = kdfParams{Time: uint32(time), MemoryKiB: uint32(memoryKiB), Threads: uint8(threads)}
+	return h, nil
+}
+
+func (s *store) insertHeader(h header) error {
+	_, err := s.db.Exec(`INSERT INTO vault (id, kdf_time, kdf_memory_kib, kdf_threads, salt, sealed_key)
+		VALUES (1, ?, ?, ?, ?, ?)`,
+		h.kdf.Time, h.kdf.MemoryKiB, h.kdf.Threads, h.salt, h.sealedKey)
+	return err
+}

@@ -1,0 +1,142 @@
+// Package vault keeps login details encrypted in a single SQLite file.
+//
+// Two keys protect the data. The master password gives the first one through
+// Argon2id, and that key only opens the second: a random vault key, which
+// encrypts the entries. Changing the master password therefore re-encrypts
+// 32 bytes, not the whole vault.
+package vault
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"sync"
+	"unicode/utf8"
+)
+
+const minMasterLength = 12
+
+// Errors the user can act on. The interface shows their text as it is.
+var (
+	ErrNoVault       = errors.New("no vault has been created yet")
+	ErrExists        = errors.New("a vault already exists")
+	ErrWrongPassword = errors.New("wrong master password")
+	ErrShortPassword = fmt.Errorf("the master password needs at least %d characters", minMasterLength)
+	ErrDamaged       = errors.New("the vault file is damaged")
+	ErrNewerFormat   = errors.New("this vault was made by a newer version of LocalPass")
+)
+
+// labelKey is the seal label of the vault key.
+const labelKey = "localpass/v1/vault-key"
+
+// Vault is an encrypted store of login details. It is locked when opened,
+// and it is safe to use from several goroutines.
+type Vault struct {
+	mu    sync.Mutex
+	store *store
+	key   []byte // the vault key; nil while the vault is locked
+}
+
+// Open opens the vault file, or prepares an empty one if there is none.
+func Open(path string) (*Vault, error) {
+	s, err := openStore(path)
+	if err != nil {
+		return nil, err
+	}
+	return &Vault{store: s}, nil
+}
+
+// Close locks the vault and closes its file.
+func (v *Vault) Close() error {
+	v.Lock()
+	return v.store.db.Close()
+}
+
+// Exists reports whether a master password has already been set.
+func (v *Vault) Exists() (bool, error) {
+	return v.store.hasHeader()
+}
+
+// Create sets the master password of a new vault and leaves it unlocked.
+func (v *Vault) Create(master string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	exists, err := v.store.hasHeader()
+	if err != nil {
+		return err
+	}
+	if exists {
+		return ErrExists
+	}
+	key := make([]byte, keySize)
+	rand.Read(key)
+	h, err := newHeader(master, key)
+	if err != nil {
+		return err
+	}
+	if err := v.store.insertHeader(h); err != nil {
+		return err
+	}
+	v.key = key
+	return nil
+}
+
+// Unlock opens the vault with the master password. The password itself is
+// stored nowhere, not even as a hash: a wrong one gives a key that fails to
+// open the vault key.
+func (v *Vault) Unlock(master string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	h, err := v.store.header()
+	if err != nil {
+		return err
+	}
+	key, err := h.openKey(master)
+	if err != nil {
+		return err
+	}
+	v.key = key
+	return nil
+}
+
+// Lock forgets the vault key.
+func (v *Vault) Lock() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	clear(v.key) // overwrite it, so that it does not wait in memory for the garbage collector
+	v.key = nil
+}
+
+// Locked reports whether the vault needs the master password.
+func (v *Vault) Locked() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.key == nil
+}
+
+// newHeader seals the vault key under a new master password.
+func newHeader(master string, key []byte) (header, error) {
+	if utf8.RuneCountInString(master) < minMasterLength {
+		return header{}, ErrShortPassword
+	}
+	salt := make([]byte, saltSize)
+	rand.Read(salt)
+	masterKey := deriveKey(master, salt, defaultKDF)
+	defer clear(masterKey)
+	return header{kdf: defaultKDF, salt: salt, sealedKey: seal(masterKey, key, labelKey)}, nil
+}
+
+// openKey recovers the vault key.
+func (h header) openKey(master string) ([]byte, error) {
+	masterKey := deriveKey(master, h.salt, h.kdf)
+	defer clear(masterKey)
+	key, err := open(masterKey, h.sealedKey, labelKey)
+	if err != nil {
+		return nil, ErrWrongPassword
+	}
+	return key, nil
+}
