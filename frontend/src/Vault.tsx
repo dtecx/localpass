@@ -34,7 +34,7 @@ export default function Vault({ path }: { path: string }) {
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       const action = {
         f: () => search.current?.select(),
-        n: () => setPage("new"),
+        n: () => setPage((page) => (page === "edit" ? page : "new")),
         l: () => Service.Lock(),
       }[event.key];
       if (!action) return;

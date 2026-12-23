@@ -6,9 +6,11 @@ import { Button, ErrorText, Field, PasswordField, useAction } from "./ui";
 
 type Props = { id: string; onSaved: (id: string) => void; onCancel: () => void };
 
+const blank: Form = { id: "", title: "", username: "", password: "", url: "", notes: "" };
+
 // EntryForm adds a new entry, or changes an existing one if it is given an id.
 export default function EntryForm({ id, onSaved, onCancel }: Props) {
-  const [form, setForm] = useState<Form>({ id: "", title: "", username: "", password: "", url: "", notes: "" });
+  const [form, setForm] = useState(id ? undefined : blank); // undefined until the entry is loaded
   const [generating, setGenerating] = useState(false);
   const { busy, error, run } = useAction();
   const notes = useId();
@@ -21,21 +23,23 @@ export default function EntryForm({ id, onSaved, onCancel }: Props) {
     });
   }, [id]);
 
+  if (!form) return <ErrorText>{error}</ErrorText>;
+
   const bind = (name: keyof Form) => ({
     value: form[name],
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const { value } = event.target;
-      setForm((f) => ({ ...f, [name]: value }));
+      setForm((f) => f && { ...f, [name]: value });
     },
   });
 
-  function submit(event: FormEvent) {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     run(async () => onSaved((await Service.Save(form)).id));
-  }
+  };
 
   return (
-    <form onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onCancel()} className="grid gap-4">
+    <form onSubmit={submit} className="grid gap-4">
       <h1 className="text-xl font-bold">{id ? "Edit entry" : "New entry"}</h1>
       <Field autoFocus label="Title" {...bind("title")} />
       <Field label="Website" {...bind("url")} />
@@ -47,13 +51,13 @@ export default function EntryForm({ id, onSaved, onCancel }: Props) {
             Generate
           </Button>
         </PasswordField>
-        {generating && <Generator onPassword={(password) => setForm((f) => ({ ...f, password }))} />}
+        {generating && <Generator onPassword={(password) => setForm((f) => f && { ...f, password })} />}
       </div>
       <div>
         <label htmlFor={notes} className="mb-1 block font-semibold">
           Notes
         </label>
-        <textarea id={notes} rows={2} className="input block" {...bind("notes")} />
+        <textarea id={notes} rows={2} spellCheck={false} className="input block" {...bind("notes")} />
       </div>
       <ErrorText>{error}</ErrorText>
       <div className="flex gap-2">
