@@ -38,13 +38,13 @@ func fill(b *testing.B, v *Vault, count int) {
 		b.Fatal(err)
 	}
 	for i := range count {
-		e := Entry{
-			ID:       fmt.Sprintf("entry-%05d", i),
+		e := Entry{ID: fmt.Sprintf("entry-%05d", i), Fields: Fields{
+			Kind:     Login,
 			Title:    fmt.Sprintf("Example %d", i),
 			Username: fmt.Sprintf("user%d@example.com", i),
 			Password: "dG9wIHNlY3JldCBwYXNz",
 			URL:      fmt.Sprintf("https://www%d.example.com/login", i),
-		}
+		}}
 		sealed, err := sealEntry(v.key, e)
 		if err != nil {
 			b.Fatal(err)

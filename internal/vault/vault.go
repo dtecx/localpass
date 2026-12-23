@@ -7,9 +7,12 @@
 package vault
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -34,6 +37,7 @@ var (
 	ErrNotFound      = errors.New("this entry no longer exists")
 	ErrDamagedEntry  = errors.New("this entry is damaged and cannot be read")
 	ErrNoTitle       = errors.New("the title is required")
+	ErrKind          = errors.New("this kind of entry does not exist")
 	ErrAutoLockRange = fmt.Errorf("auto-lock can be set from 1 to %d minutes", maxAutoLock)
 	ErrTooLong       = fmt.Errorf("a field is longer than %d bytes", maxFieldLength)
 )
@@ -203,34 +207,90 @@ func (v *Vault) get(id string) (Entry, error) {
 	return e, nil
 }
 
-// Save adds the entry if its ID is empty and replaces the existing one otherwise.
+// Save adds a new entry if the ID is empty and changes the existing one otherwise.
 // It returns the entry as stored.
-func (v *Vault) Save(e Entry) (Entry, error) {
+func (v *Vault) Save(id string, f Fields) (Entry, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
 	if v.key == nil {
 		return Entry{}, ErrLocked
 	}
-	if err := e.check(); err != nil {
+	f.Kind = cmp.Or(f.Kind, Login)
+	f.Folder = strings.TrimSpace(f.Folder)
+	if err := f.check(); err != nil {
 		return Entry{}, err
 	}
-	e.UpdatedAt = time.Now().UTC()
-	if e.ID == "" {
-		e.ID = rand.Text()
-		e.CreatedAt = e.UpdatedAt
-	} else {
-		old, err := v.get(e.ID)
-		if err != nil {
+	now := time.Now().UTC()
+	e := Entry{ID: rand.Text(), CreatedAt: now, PasswordAt: now}
+	if id != "" {
+		var err error
+		if e, err = v.get(id); err != nil {
 			return Entry{}, err
 		}
-		e.CreatedAt = old.CreatedAt
 	}
+	if f.Password != e.Password {
+		if e.Password != "" {
+			e.History = slices.Insert(e.History, 0, OldPassword{e.Password, now})
+			e.History = e.History[:min(len(e.History), maxHistory)]
+		}
+		e.PasswordAt = now
+	}
+	e.Fields = f
+	e.UpdatedAt = now
+	return e, v.put(e)
+}
+
+// SetFavorite adds an entry to the favourites or removes it from them.
+func (v *Vault) SetFavorite(id string, favorite bool) error {
+	return v.change(id, func(e *Entry) { e.Favorite = favorite })
+}
+
+// Trash moves an entry to the trash, from where it can be restored.
+func (v *Vault) Trash(id string) error {
+	return v.change(id, func(e *Entry) { e.DeletedAt = time.Now().UTC() })
+}
+
+// Restore takes an entry out of the trash.
+func (v *Vault) Restore(id string) error {
+	return v.change(id, func(e *Entry) { e.DeletedAt = time.Time{} })
+}
+
+// EmptyTrash deletes everything in the trash for good.
+func (v *Vault) EmptyTrash() error {
+	all, err := v.Search("")
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		if !s.DeletedAt.IsZero() {
+			if err := v.Delete(s.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// change edits a stored entry.
+func (v *Vault) change(id string, edit func(*Entry)) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	e, err := v.get(id)
+	if err != nil {
+		return err
+	}
+	edit(&e)
+	return v.put(e)
+}
+
+func (v *Vault) put(e Entry) error {
 	sealed, err := sealEntry(v.key, e)
 	if err != nil {
-		return Entry{}, err
+		return err
 	}
-	return e, v.store.putEntry(e.ID, sealed)
+	return v.store.putEntry(e.ID, sealed)
 }
 
 // Delete removes an entry for good.

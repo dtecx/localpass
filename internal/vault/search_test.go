@@ -25,13 +25,13 @@ func searchTitles(t *testing.T, v *Vault, query string) []string {
 
 func TestSearch(t *testing.T) {
 	v, _ := newVault(t)
-	for _, e := range []Entry{
-		{Title: "github", Username: "octo", URL: "https://github.com"},
+	for _, f := range []Fields{
+		{Title: "github", Username: "octo", URL: "https://github.com", Folder: "Work"},
 		{Title: "Żabka Jush", Username: "anna@example.com", Password: "octopus"},
 		{Title: "Allegro", Username: "jan.nowak", Notes: "octo in the notes"},
 		{Title: "Bank", Username: "Jan.Kowalski", URL: "https://moj.bank.pl"},
 	} {
-		save(t, v, e)
+		save(t, v, f)
 	}
 
 	tests := []struct {
@@ -44,6 +44,7 @@ func TestSearch(t *testing.T) {
 		{"Polish letters, other case", "żABKA", []string{"Żabka Jush"}},
 		{"username", "jan", []string{"Allegro", "Bank"}},
 		{"address", "moj.bank", []string{"Bank"}},
+		{"folder", "work", []string{"github"}},
 		{"every word has to match", "jan bank", []string{"Bank"}},
 		{"never the password or notes", "octo", []string{"github"}},
 		{"no match", "facebook", []string{}},
@@ -60,7 +61,7 @@ func TestSearch(t *testing.T) {
 func TestSearchOrdersTitlesLikeADictionary(t *testing.T) {
 	v, _ := newVault(t)
 	for _, title := range []string{"Zoom", "Mapy", "łódź.pl", "Źródło", "lot", "Ćma", "Dom", "Cyfra+", "ubezpieczenie", "Órka", "Poczta"} {
-		save(t, v, Entry{Title: title})
+		save(t, v, Fields{Title: title})
 	}
 
 	got := searchTitles(t, v, "")
@@ -77,7 +78,7 @@ func TestSearchLeavesNoPasswordsInMemory(t *testing.T) {
 	const password = "only-in-the-sealed-entry" // a constant is not on the heap
 	v, _ := newVault(t)
 	for range 20 {
-		save(t, v, Entry{Title: "GitHub", Password: password})
+		save(t, v, Fields{Title: "GitHub", Password: password})
 	}
 	runtime.GC() // twice, to get rid of what saving left behind
 	runtime.GC()
@@ -131,7 +132,7 @@ func TestSearchNeedsUnlockedVault(t *testing.T) {
 
 func TestDamagedEntryDoesNotHideTheOthers(t *testing.T) {
 	v, _ := newVault(t)
-	broken := save(t, v, Entry{Title: "Broken"})
+	broken := save(t, v, Fields{Title: "Broken"})
 	save(t, v, bank)
 	execSQL(t, v, "UPDATE entries SET sealed = zeroblob(80) WHERE id = ?", broken.ID)
 
@@ -140,7 +141,9 @@ func TestDamagedEntryDoesNotHideTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []Summary{{ID: broken.ID, Damaged: true}, {ID: all[1].ID, Title: bank.Title, Username: bank.Username, URL: bank.URL}}
+	want := []Summary{{ID: broken.ID, Damaged: true}, {
+		ID: all[1].ID, Kind: bank.Kind, Title: bank.Title, Folder: bank.Folder, Favorite: true, Username: bank.Username, URL: bank.URL,
+	}}
 	if !slices.Equal(all, want) {
 		t.Errorf("Search = %+v, want %+v", all, want)
 	}

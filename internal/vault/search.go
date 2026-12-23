@@ -3,6 +3,7 @@ package vault
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
@@ -11,15 +12,20 @@ import (
 // Summary is the part of an entry that the list shows. It has no password on
 // purpose: a password leaves the vault only when the user asks for that entry.
 type Summary struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Username string `json:"username"`
-	URL      string `json:"url"`
-	Damaged  bool   `json:"damaged"` // the entry failed the integrity check
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Title     string    `json:"title"`
+	Folder    string    `json:"folder"`
+	Favorite  bool      `json:"favorite"`
+	Username  string    `json:"username"`
+	URL       string    `json:"url"`
+	DeletedAt time.Time `json:"deletedAt,omitzero"` // zero unless the entry is in the trash
+	Damaged   bool      `json:"damaged"`            // the entry failed the integrity check
 }
 
 // Search lists the entries that contain every word of the query in the title,
-// username or address, in alphabetical order. An empty query lists them all.
+// username, address or folder, in alphabetical order. An empty query lists them
+// all, also those in the trash.
 //
 // The file cannot be searched directly, because everything in it is encrypted,
 // so each search decrypts all entries. With a thousand of them it takes a few
@@ -52,7 +58,7 @@ func (v *Vault) Search(query string) ([]Summary, error) {
 }
 
 func (s Summary) matches(words []string) bool {
-	text := strings.ToLower(s.Title + "\n" + s.Username + "\n" + s.URL)
+	text := strings.ToLower(strings.Join([]string{s.Title, s.Username, s.URL, s.Folder}, "\n"))
 	for _, word := range words {
 		if !strings.Contains(text, word) {
 			return false

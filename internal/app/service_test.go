@@ -1,11 +1,16 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"localpass/internal/totp"
 	"localpass/internal/vault"
 )
 
@@ -157,50 +162,128 @@ func TestWrongPasswordDoesNotStartAnything(t *testing.T) {
 	})
 }
 
+// card has a different text in every field, so that a leak or a mix-up shows.
+var card = vault.Fields{
+	Kind: vault.Card, Title: "Visa", Folder: "Bank", Favorite: true, Username: "Jan Nowak", Password: "s3cret",
+	TOTP: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", URL: "https://bank.example", Number: "4111 1111", Expires: "09/29",
+	Code: "377", PIN: "8264", Notes: "in the wallet",
+}
+
+func save(t *testing.T, f *fixture, fields vault.Fields) (id string) {
+	t.Helper()
+	id, err := f.Save("", fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestEntryGoesThroughTheFormAndBack(t *testing.T) {
 	f := newService(t)
-	form := Form{Title: "GitHub", Username: "octocat", Password: "s3cret", URL: "https://github.com", Notes: "2FA"}
+	id := save(t, f, card)
 
-	saved, err := f.Save(form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := f.Get(saved.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	password, err := f.Password(saved.ID)
-	if err != nil {
-		t.Fatal(err)
+	got, err := f.Edit(id)
+	if err != nil || got != card {
+		t.Errorf("Edit = %+v, %v, want %+v", got, err, card)
 	}
 
-	back := Form{Title: got.Title, Username: got.Username, Password: password, URL: got.URL, Notes: got.Notes}
-	if back != form {
-		t.Errorf("read back %+v, want %+v", back, form)
+	got.Title = "Mastercard"
+	if same, err := f.Save(id, got); err != nil || same != id {
+		t.Fatalf("Save = %q, %v, want %q", same, err, id)
 	}
-	if got.UpdatedAt.IsZero() || got != saved {
-		t.Errorf("Save returned %+v and Get %+v", saved, got)
+	if again, err := f.Edit(id); err != nil || again.Title != "Mastercard" {
+		t.Errorf("after editing: %+v, %v", again, err)
+	}
+}
+
+func TestDetailsOnlyNameTheSecrets(t *testing.T) {
+	f := newService(t)
+	id := save(t, f, card)
+
+	details, err := f.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"code", "number", "password", "pin", "totp"}; !slices.Equal(details.Secrets, want) {
+		t.Errorf("secrets = %q, want %q", details.Secrets, want)
+	}
+	sent, err := json.Marshal(details)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{card.Password, card.TOTP, card.Number, card.Code, card.PIN} {
+		if bytes.Contains(sent, []byte(secret)) {
+			t.Errorf("the interface gets %q without asking for it", secret)
+		}
+	}
+}
+
+func TestSecretsAreGivenOneAtATime(t *testing.T) {
+	f := newService(t)
+	id := save(t, f, card)
+
+	for name, want := range map[string]string{"password": "s3cret", "number": "4111 1111", "code": "377", "pin": "8264"} {
+		if got, err := f.Secret(id, name); err != nil || got != want {
+			t.Errorf("Secret(%s) = %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestOldPasswordsAreShownOnRequest(t *testing.T) {
+	f := newService(t)
+	id := save(t, f, vault.Fields{Title: "a", Password: "first"})
+	if _, err := f.Save(id, vault.Fields{Title: "a", Password: "second"}); err != nil {
+		t.Fatal(err)
+	}
+
+	details, err := f.Get(id)
+	if err != nil || details.OldPasswords != 1 {
+		t.Errorf("OldPasswords = %d, %v, want 1", details.OldPasswords, err)
+	}
+	if old, err := f.OldPasswords(id); err != nil || len(old) != 1 || old[0].Password != "first" {
+		t.Errorf("OldPasswords = %+v, %v", old, err)
+	}
+}
+
+func TestOneTimeCode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // the simulated clock starts at a full minute
+		f := newService(t)
+		id := save(t, f, card)
+		time.Sleep(20 * time.Second)
+
+		got, err := f.OneTimeCode(id)
+
+		want, _, _ := totp.Code(card.TOTP, time.Now())
+		if err != nil || got.Code != want || got.SecondsLeft != 10 {
+			t.Errorf("OneTimeCode = %+v, %v, want %q for 10 seconds", got, err, want)
+		}
+		if err := f.Copy(id, "totp"); err != nil || f.clipboard.text != want {
+			t.Errorf("copied %q, %v, want the code %q and never the key", f.clipboard.text, err, want)
+		}
+		f.ServiceShutdown()
+	})
+}
+
+func TestBadKeyOfOneTimeCodesIsNotSaved(t *testing.T) {
+	f := newService(t)
+
+	if _, err := f.Save("", vault.Fields{Title: "a", TOTP: "not a key!"}); !errors.Is(err, totp.ErrKey) {
+		t.Errorf("error = %v, want %v", err, totp.ErrKey)
 	}
 }
 
 func TestCopyUsesTheClipboardForALimitedTime(t *testing.T) {
 	f := newService(t)
-	saved, err := f.Save(Form{Title: "GitHub", Username: "octocat", Password: "s3cret"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := save(t, f, card)
 
-	if err := f.CopyUsername(saved.ID); err != nil {
-		t.Fatal(err)
-	}
-	if f.clipboard.text != "octocat" {
-		t.Errorf("clipboard = %q, want the username", f.clipboard.text)
-	}
-	if err := f.CopyPassword(saved.ID); err != nil {
-		t.Fatal(err)
-	}
-	if f.clipboard.text != "s3cret" || f.clipboard.ttl != 20*time.Second {
-		t.Errorf("clipboard = %q for %v, want the password for 20s", f.clipboard.text, f.clipboard.ttl)
+	for field, want := range map[string]string{"username": "Jan Nowak", "password": "s3cret", "number": "4111 1111", "code": "377", "pin": "8264"} {
+		if err := f.Copy(id, field); err != nil {
+			t.Fatal(err)
+		}
+		if f.clipboard.text != want || f.clipboard.ttl != 20*time.Second {
+			t.Errorf("%s: clipboard = %q for %v, want %q for 20s", field, f.clipboard.text, f.clipboard.ttl, want)
+		}
 	}
 }
 
@@ -234,11 +317,7 @@ func TestStateTellsWhereTheVaultIs(t *testing.T) {
 
 func TestClosingTheProgramClearsTheClipboard(t *testing.T) {
 	f := newService(t)
-	saved, err := f.Save(Form{Title: "GitHub", Password: "s3cret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.CopyPassword(saved.ID); err != nil {
+	if err := f.Copy(save(t, f, card), "password"); err != nil {
 		t.Fatal(err)
 	}
 
