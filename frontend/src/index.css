@@ -86,6 +86,10 @@
   .on-cloth :focus-visible {
     @apply outline-butter;
   }
+  /* A row with the focus is white, and the list would cut off a ring around it. */
+  .on-cloth li :focus-visible {
+    @apply -outline-offset-4 outline-cloth;
+  }
   .on-cloth * {
     scrollbar-color: #5f9195 transparent;
   }

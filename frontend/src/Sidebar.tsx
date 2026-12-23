@@ -71,7 +71,8 @@ export default function Sidebar(props: Props) {
 
       <div className="flex items-center gap-1 p-3 pl-7">
         <p className="mr-auto text-sm text-mint">
-          {query ? `${count} found` : damaged ? `${count}, ${damaged} damaged` : `${count}, all intact`}
+          {count}
+          {query ? " found" : damaged ? `, ${damaged} damaged` : entries.length > 0 && ", all intact"}
         </p>
         <Button kind="onCloth" className="px-2.5" aria-label="Settings" title="Settings" onClick={props.onSettings}>
           <SlidersHorizontal />
