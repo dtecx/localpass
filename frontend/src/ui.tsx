@@ -102,7 +102,8 @@ export function PasswordField({ show = false, children, ...props }: FieldProps &
   const [visible, setVisible] = useState(false);
   const shown = show || visible;
   return (
-    <Field type={shown ? "text" : "password"} className="input font-mono" {...props}>
+    // WebView2 has a button of its own to show a password, and one is enough.
+    <Field type={shown ? "text" : "password"} className="input font-mono [&::-ms-reveal]:hidden" {...props}>
       <Button disabled={show} onClick={() => setVisible(!visible)}>
         {shown ? <EyeOff /> : <Eye />}
         {shown ? "Hide" : "Show"}

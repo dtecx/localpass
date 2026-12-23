@@ -138,7 +138,8 @@ function Create({ onOpen, onRestore }: FormProps) {
       <Field label="Repeat it" type="password" value={repeated} onChange={(e) => setRepeated(e.target.value)} />
       <p className="rounded-md bg-butter px-3.5 py-2.5">
         <strong>It cannot be recovered.</strong> If you forget it, everything in the vault is lost. Write it down and
-        keep it in a safe place.
+        keep it in a safe place{visible ? ":" : "."}
+        {visible && <strong className="mt-1 block break-words">{password}</strong>}
       </p>
       <ErrorText>{error}</ErrorText>
       <Button type="submit" kind="primary" disabled={busy || password === ""}>
