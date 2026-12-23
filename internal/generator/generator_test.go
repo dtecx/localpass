@@ -3,6 +3,7 @@ package generator
 import (
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -125,5 +126,37 @@ func TestEntropyBits(t *testing.T) {
 				t.Errorf("EntropyBits = %.3f, want %.3f", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPhrase(t *testing.T) {
+	seen := map[string]bool{}
+	for range 100 {
+		phrase, err := Phrase(5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if words := strings.Split(phrase, " "); len(words) != 5 || slices.Contains(words, "") {
+			t.Errorf("Phrase(5) = %q", phrase)
+		}
+		seen[phrase] = true
+	}
+	if len(seen) != 100 {
+		t.Errorf("only %d of 100 phrases are different", len(seen))
+	}
+}
+
+func TestPhraseLengthHasLimits(t *testing.T) {
+	for _, words := range []int{3, 11} {
+		if phrase, err := Phrase(words); !errors.Is(err, ErrWords) {
+			t.Errorf("Phrase(%d) = %q, %v, want ErrWords", words, phrase, err)
+		}
+	}
+}
+
+func TestPhraseEntropy(t *testing.T) {
+	// 7776 * 7775 * 7774 * 7773 * 7772, because no word is repeated.
+	if got := PhraseEntropyBits(5); math.Abs(got-64.62) > 0.005 {
+		t.Errorf("PhraseEntropyBits(5) = %.3f, want 64.62", got)
 	}
 }

@@ -1,4 +1,4 @@
-// Package generator makes random passwords.
+// Package generator makes random passwords and passphrases.
 package generator
 
 import (
@@ -8,16 +8,23 @@ import (
 	"math"
 	"math/big"
 	"strings"
+
+	"github.com/sethvargo/go-diceware/diceware"
 )
 
 const (
 	minLength = 8
 	maxLength = 64
+
+	minWords = 4
+	maxWords = 10
+	wordList = 7776 // words in the list
 )
 
 var (
 	ErrLength       = fmt.Errorf("password length must be from %d to %d", minLength, maxLength)
 	ErrNoCharacters = errors.New("choose at least one kind of characters")
+	ErrWords        = fmt.Errorf("a passphrase must have from %d to %d words", minWords, maxWords)
 )
 
 // Options says how long the password is and which characters it uses.
@@ -99,4 +106,25 @@ func EntropyBits(o Options) float64 {
 		return 0
 	}
 	return float64(o.Length) * math.Log2(float64(characters))
+}
+
+// Phrase returns different random words from the English list that the EFF made
+// for this purpose. Words are easier to remember and to type than characters,
+// so a phrase suits a password that has to be typed by hand.
+func Phrase(words int) (string, error) {
+	if words < minWords || words > maxWords {
+		return "", ErrWords
+	}
+	list, err := diceware.Generate(words)
+	return strings.Join(list, " "), err
+}
+
+// PhraseEntropyBits is the base-2 logarithm of the number of phrases. Each next
+// word is drawn from a list shorter by one, because words do not repeat.
+func PhraseEntropyBits(words int) float64 {
+	bits := 0.0
+	for i := range words {
+		bits += math.Log2(float64(wordList - i))
+	}
+	return bits
 }
