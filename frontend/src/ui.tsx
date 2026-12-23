@@ -24,7 +24,7 @@ export function Field({ label, hint, children, ...input }: FieldProps) {
         {label}
       </label>
       <div className="flex gap-2">
-        <input id={id} className="input" spellCheck={false} autoComplete="off" aria-describedby={`${id}-hint`} {...input} />
+        <input id={id} className="input" spellCheck={false} autoComplete="off" aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
         {children}
       </div>
       {hint && (

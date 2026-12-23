@@ -126,7 +126,10 @@ export default function Vault({ path }: { path: string }) {
                 entry={selected}
                 onCopy={(what) => copy(selected, what)}
                 onEdit={() => setPage("edit")}
-                onDeleted={() => reload("")}
+                onDeleted={() => {
+                  reload("");
+                  search.current?.focus(); // the button that had it is gone
+                }}
               />
             )}
             {page === "entry" && !selected && query === "" && <Empty onNew={() => setPage("new")} />}

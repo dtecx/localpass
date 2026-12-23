@@ -51,6 +51,7 @@ export default function Sidebar(props: Props) {
           type="search"
           aria-label="Search"
           placeholder="Search"
+          autoComplete="off"
           spellCheck={false}
           value={query}
           onChange={(e) => props.onQuery(e.target.value)}

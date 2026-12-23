@@ -62,7 +62,7 @@ export default function Details({ entry, onCopy, onEdit, onDeleted }: Props) {
           }
         >
           <div className="relative min-h-11">
-            <p className="py-2 font-mono text-lg break-all select-text">{password && <Characters text={password} />}</p>
+            <p className="py-2 font-mono text-lg break-all select-text">{password === "" ? <None /> : password && <Characters text={password} />}</p>
             <div className="seal" data-open={password !== undefined}>
               <span className="rounded-sm bg-paper px-3 text-lg tracking-widest" role="img" aria-label="Hidden">
                 ••••••••
@@ -112,17 +112,22 @@ function Characters({ text }: { text: string }) {
 }
 
 function Delete({ onDelete }: { onDelete: () => void }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<boolean>(); // false after Keep, which gives the focus back to Delete
   if (!asking) {
     return (
-      <Button onClick={() => setAsking(true)}>
+      <Button autoFocus={asking === false} onClick={() => setAsking(true)}>
         <Trash2 />
         Delete
       </Button>
     );
   }
   return (
-    <div role="alertdialog" aria-label="Delete this entry for good?" className="flex items-center gap-2">
+    <div
+      role="alertdialog"
+      aria-label="Delete this entry for good?"
+      className="flex items-center gap-2"
+      onKeyDown={(e) => e.key === "Escape" && setAsking(false)}
+    >
       <span className="font-semibold">Delete it for good?</span>
       <Button kind="danger" onClick={onDelete}>
         Delete
