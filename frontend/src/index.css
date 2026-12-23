@@ -1,0 +1,165 @@
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+@import "@fontsource-variable/atkinson-hyperlegible-mono/wght.css";
+@import "tailwindcss";
+
+/* The colours come from the marbled paper: petrol, coral, butter and mint ink. */
+@theme {
+  --color-*: initial;
+  --color-cloth: #0c4a4e;
+  --color-cloth-deep: #083639;
+  --color-cloth-light: #1c5c60;
+  --color-ink: #0b2729;
+  --color-ink-soft: #4a6466;
+  --color-paper: #fcfdfc;
+  --color-paper-dim: #edf3f1;
+  --color-line: #cddbd8;
+  --color-mint: #bfe0d6;
+  --color-butter: #f4be5e;
+  --color-coral: #b5391f; /* the coral ink, darker so that it can be read as text */
+  --color-ochre: #865700; /* the butter ink, for the same reason */
+  --color-danger: #a8201a;
+  --color-danger-deep: #83140f;
+
+  /* A typeface made to keep similar characters apart: 0 O, 1 l I. */
+  --font-sans: "Atkinson Hyperlegible Next Variable", "Segoe UI", sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", Consolas, monospace;
+
+  --text-*: initial;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 2rem;
+  --text-xl--line-height: 2.375rem;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-cloth font-sans text-base text-ink select-none;
+    overflow: hidden;
+  }
+  ::selection {
+    @apply bg-mint text-ink;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-cloth;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+  button {
+    @apply cursor-default;
+  }
+  input,
+  textarea,
+  select {
+    caret-color: var(--color-coral);
+    accent-color: var(--color-cloth);
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md px-3.5 font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-55;
+  }
+  .button svg {
+    @apply size-4 shrink-0;
+  }
+  .input {
+    @apply w-full rounded-md border border-line bg-paper px-3 py-1.5 select-text placeholder:text-ink-soft hover:border-ink-soft focus:border-cloth focus:outline-2 focus:outline-offset-0 focus:outline-cloth;
+  }
+
+  /* On petrol the focus ring has to be light. */
+  .on-cloth :focus-visible {
+    @apply outline-butter;
+  }
+  .on-cloth * {
+    scrollbar-color: #5f9195 transparent;
+  }
+
+  /* The closed book. It turns around its spine, the left side of the window. */
+  .cover {
+    @apply fixed inset-0 z-10 grid grid-cols-[minmax(7rem,17%)_1fr] place-items-center;
+    background: var(--color-cloth) url("./assets/cover.webp") center / cover;
+    transform: perspective(150rem) rotateY(0deg);
+    transform-origin: left;
+    transition:
+      transform 480ms var(--ease-out),
+      visibility 0s;
+  }
+  .cover[inert] {
+    transform: perspective(150rem) rotateY(-93deg);
+    visibility: hidden;
+    transition-delay: 0s, 480ms;
+  }
+
+  /* A paper label with cut corners and a printed frame, as on old notebooks. */
+  .book-label {
+    --cut: 1.125rem;
+    @apply bg-paper p-2.5;
+    clip-path: polygon(
+      var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)
+    );
+  }
+  .book-label > div {
+    @apply bg-cloth p-px;
+    clip-path: inherit;
+  }
+  .book-label > div > div {
+    @apply bg-paper;
+    clip-path: inherit;
+  }
+
+  /* One entry's part of the marbled edge. --row is its place in the list, so
+     that the parts of neighbouring entries join into one pattern. */
+  .edge {
+    @apply w-7 shrink-0 transition-[width] duration-200 ease-out;
+    background: url("./assets/edge.webp") 0 calc(var(--row) * -3.5rem) / 2.75rem auto;
+  }
+
+  .edge-break {
+    @apply grid w-7 shrink-0 place-items-center bg-paper text-danger;
+  }
+
+  /* The same paper over a hidden password. It draws aside to show it. */
+  .seal {
+    @apply absolute inset-0 grid place-items-center rounded-md;
+    background: url("./assets/cover.webp") 30% 62% / 60rem auto;
+    clip-path: inset(0 0 0 0 round 0.375rem);
+    transition: clip-path 260ms var(--ease-out);
+  }
+  .seal[data-open="true"] {
+    clip-path: inset(0 0 0 100% round 0.375rem);
+  }
+
+  /* Its length is the time left until the clipboard is cleared. */
+  .countdown {
+    @apply h-1 origin-left bg-butter;
+    animation: countdown 20s linear forwards;
+  }
+}
+
+@keyframes countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover,
+  .seal,
+  .edge {
+    transition: none;
+  }
+}
