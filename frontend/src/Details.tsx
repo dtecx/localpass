@@ -14,7 +14,7 @@ export default function Details({ entry, onCopy, onEdit, onDeleted }: Props) {
   const { error, run } = useAction();
 
   useEffect(() => {
-    if (!entry.damaged) Service.Get(entry.id).then(setDetails);
+    if (!entry.damaged) run(async () => setDetails(await Service.Get(entry.id)));
   }, [entry]);
 
   const remove = () => run(async () => (await Service.Delete(entry.id), onDeleted()));

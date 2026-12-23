@@ -21,7 +21,8 @@ export default function Vault({ path }: { path: string }) {
 
   useEffect(() => {
     let latest = true;
-    Service.Search(query).then((found) => {
+    run(async () => {
+      const found = await Service.Search(query);
       if (latest) setEntries(found ?? []);
     });
     return () => {
@@ -50,7 +51,7 @@ export default function Vault({ path }: { path: string }) {
     if (!editing) search.current?.focus();
   }, [editing, ready]);
 
-  if (!entries) return null;
+  if (!entries) return <p className="p-12 text-paper">{error}</p>;
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries[0];
 
   function select(id: string) {

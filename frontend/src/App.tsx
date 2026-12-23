@@ -2,19 +2,21 @@ import { Events } from "@wailsio/runtime";
 import { useEffect, useState } from "react";
 import { Service, type State } from "../bindings/localpass/internal/app";
 import Cover from "./Cover";
+import { useAction } from "./ui";
 import Vault from "./Vault";
 
 export default function App() {
   const [state, setState] = useState<State>();
+  const { error, run } = useAction();
 
   useEffect(() => {
-    Service.State().then(setState);
+    run(async () => setState(await Service.State()));
     // The program locks the vault, on request or after the auto-lock time, and says so here.
     return Events.On("locked", () => setState((s) => s && { ...s, exists: true, locked: true }));
   }, []);
   useEffect(reportActivity, []);
 
-  if (!state) return null;
+  if (!state) return <p className="p-12 text-paper">{error}</p>;
   return (
     <>
       {!state.locked && <Vault path={state.path} />}

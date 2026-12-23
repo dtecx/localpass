@@ -30,7 +30,7 @@ function AutoLock() {
   const { error, run } = useAction();
 
   useEffect(() => {
-    Service.AutoLockMinutes().then(setMinutes);
+    run(async () => setMinutes(await Service.AutoLockMinutes()));
   }, []);
 
   return (
