@@ -22,7 +22,8 @@ const (
 	Note     = "note"
 )
 
-var kinds = []string{Login, Card, WiFi, Document, Note}
+// Kinds lists all the kinds.
+var Kinds = []string{Login, Card, WiFi, Document, Note}
 
 // Fields is what the user fills in. Each kind of entry uses some of the fields
 // and leaves the others empty.
@@ -74,7 +75,7 @@ func (f Fields) prepare() (Fields, error) {
 	if strings.TrimSpace(f.Title) == "" {
 		return f, ErrNoTitle
 	}
-	if !slices.Contains(kinds, f.Kind) {
+	if !slices.Contains(Kinds, f.Kind) {
 		return f, ErrKind
 	}
 	for _, text := range f.texts() {
