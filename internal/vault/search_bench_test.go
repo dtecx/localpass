@@ -30,30 +30,18 @@ func BenchmarkSearch(b *testing.B) {
 	}
 }
 
-// fill adds entries in one transaction: 10,000 separate ones would take minutes.
 func fill(b *testing.B, v *Vault, count int) {
 	b.Helper()
-	tx, err := v.store.db.Begin()
-	if err != nil {
-		b.Fatal(err)
-	}
-	for i := range count {
-		e := Entry{ID: fmt.Sprintf("entry-%05d", i), Fields: Fields{
-			Kind:     Login,
+	list := make([]Fields, count)
+	for i := range list {
+		list[i] = Fields{
 			Title:    fmt.Sprintf("Example %d", i),
 			Username: fmt.Sprintf("user%d@example.com", i),
 			Password: "dG9wIHNlY3JldCBwYXNz",
 			URL:      fmt.Sprintf("https://www%d.example.com/login", i),
-		}}
-		sealed, err := sealEntry(v.key, e)
-		if err != nil {
-			b.Fatal(err)
-		}
-		if _, err := tx.Exec("INSERT INTO entries (id, sealed) VALUES (?, ?)", e.ID, sealed); err != nil {
-			b.Fatal(err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if _, err := v.Import(list); err != nil {
 		b.Fatal(err)
 	}
 }

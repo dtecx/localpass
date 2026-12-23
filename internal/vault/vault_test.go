@@ -123,9 +123,18 @@ func TestCreateCountsCharactersNotBytes(t *testing.T) {
 	wantErr(t, v.Create("zażółćgęśl1"), ErrShortPassword) // 11 characters, 18 bytes
 	wantExists(t, v, false)
 
-	if err := v.Create("zażółćgęśl12"); err != nil { // 12 characters
+	if err := v.Create("zażółćgęśl1k"); err != nil { // 12 characters
 		t.Error(err)
 	}
+}
+
+func TestCreateRefusesAnEasyMasterPassword(t *testing.T) {
+	v := openVault(t, filepath.Join(t.TempDir(), "vault.db"))
+
+	for _, easy := range []string{"password1234", "qwertyuiop12", "aaaaaaaaaaaaaaaa", "LocalPass2026"} {
+		wantErr(t, v.Create(easy), ErrWeakPassword)
+	}
+	wantExists(t, v, false)
 }
 
 func TestCreateNeverReplacesAnExistingVault(t *testing.T) {

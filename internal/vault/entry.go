@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -66,19 +67,22 @@ func (f Fields) texts() []string {
 	return []string{f.Title, f.Folder, f.Username, f.Password, f.TOTP, f.URL, f.Number, f.Expires, f.Code, f.PIN, f.Notes}
 }
 
-func (f Fields) check() error {
+// prepare fills in what may be left out and checks the rest.
+func (f Fields) prepare() (Fields, error) {
+	f.Kind = cmp.Or(f.Kind, Login)
+	f.Folder = strings.TrimSpace(f.Folder)
 	if strings.TrimSpace(f.Title) == "" {
-		return ErrNoTitle
+		return f, ErrNoTitle
 	}
 	if !slices.Contains(kinds, f.Kind) {
-		return ErrKind
+		return f, ErrKind
 	}
 	for _, text := range f.texts() {
 		if len(text) > maxFieldLength {
-			return ErrTooLong
+			return f, ErrTooLong
 		}
 	}
-	return nil
+	return f, nil
 }
 
 // sealEntry encrypts an entry. Its ID is part of the seal label, so sealed

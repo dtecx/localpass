@@ -138,10 +138,20 @@ func (s *store) entry(id string) ([]byte, error) {
 	return sealed, err
 }
 
-func (s *store) putEntry(id string, sealed []byte) error {
-	_, err := s.db.Exec(`INSERT INTO entries (id, sealed) VALUES (?, ?)
-		ON CONFLICT (id) DO UPDATE SET sealed = excluded.sealed`, id, sealed)
-	return err
+// putEntries adds or replaces all the rows, or none of them.
+func (s *store) putEntries(rows []entryRow) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // does nothing after the commit
+	for _, row := range rows {
+		if _, err := tx.Exec(`INSERT INTO entries (id, sealed) VALUES (?, ?)
+			ON CONFLICT (id) DO UPDATE SET sealed = excluded.sealed`, row.id, row.sealed); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *store) deleteEntry(id string) error {

@@ -7,12 +7,10 @@
 package vault
 
 import (
-	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -32,8 +30,11 @@ var (
 	ErrLocked        = errors.New("the vault is locked")
 	ErrWrongPassword = errors.New("wrong master password")
 	ErrShortPassword = fmt.Errorf("the master password needs at least %d characters", minMasterLength)
+	ErrWeakPassword  = errors.New("this master password is too easy to guess")
 	ErrDamaged       = errors.New("the vault file is damaged")
 	ErrNewerFormat   = errors.New("this vault was made by a newer version of LocalPass")
+	ErrNotABackup    = errors.New("this file is not a LocalPass vault")
+	ErrSameFile      = errors.New("choose another name: this file is the vault itself")
 	ErrNotFound      = errors.New("this entry no longer exists")
 	ErrDamagedEntry  = errors.New("this entry is damaged and cannot be read")
 	ErrNoTitle       = errors.New("the title is required")
@@ -72,6 +73,9 @@ func (v *Vault) Close() error {
 
 // Exists reports whether a master password has already been set.
 func (v *Vault) Exists() (bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	return v.store.hasHeader()
 }
 
@@ -163,6 +167,9 @@ func (v *Vault) ChangeMaster(current, next string) error {
 
 // AutoLockMinutes is how long the vault may stay unlocked without any activity.
 func (v *Vault) AutoLockMinutes() (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	minutes, err := v.store.autoLockMinutes()
 	if err != nil {
 		return 0, err
@@ -175,10 +182,13 @@ func (v *Vault) AutoLockMinutes() (int, error) {
 
 // SetAutoLockMinutes changes the auto-lock time. There is no "never".
 func (v *Vault) SetAutoLockMinutes(minutes int) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	if minutes < 1 || minutes > maxAutoLock {
 		return ErrAutoLockRange
 	}
-	if v.Locked() {
+	if v.key == nil {
 		return ErrLocked
 	}
 	return v.store.setAutoLockMinutes(minutes)
@@ -216,15 +226,13 @@ func (v *Vault) Save(id string, f Fields) (Entry, error) {
 	if v.key == nil {
 		return Entry{}, ErrLocked
 	}
-	f.Kind = cmp.Or(f.Kind, Login)
-	f.Folder = strings.TrimSpace(f.Folder)
-	if err := f.check(); err != nil {
+	f, err := f.prepare()
+	if err != nil {
 		return Entry{}, err
 	}
 	now := time.Now().UTC()
 	e := Entry{ID: rand.Text(), CreatedAt: now, PasswordAt: now}
 	if id != "" {
-		var err error
 		if e, err = v.get(id); err != nil {
 			return Entry{}, err
 		}
@@ -290,7 +298,7 @@ func (v *Vault) put(e Entry) error {
 	if err != nil {
 		return err
 	}
-	return v.store.putEntry(e.ID, sealed)
+	return v.store.putEntries([]entryRow{{e.ID, sealed}})
 }
 
 // Delete removes an entry for good.
@@ -308,6 +316,9 @@ func (v *Vault) Delete(id string) error {
 func newHeader(master string, key []byte) (header, error) {
 	if utf8.RuneCountInString(master) < minMasterLength {
 		return header{}, ErrShortPassword
+	}
+	if Strength(master, "LocalPass") < minGoodStrength {
+		return header{}, ErrWeakPassword
 	}
 	salt := make([]byte, saltSize)
 	rand.Read(salt)

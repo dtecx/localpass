@@ -6,7 +6,6 @@ import (
 )
 
 func TestChangeMasterPassword(t *testing.T) {
-	const next = "a completely new password"
 	v, path := newVault(t)
 	id := save(t, v, bank).ID
 	before, err := v.store.header()
