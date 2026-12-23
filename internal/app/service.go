@@ -265,7 +265,7 @@ func (s *Service) OpenWebsite(id string) error {
 		return err
 	}
 	address := e.URL
-	if !strings.Contains(address, ":") || strings.HasPrefix(address, "localhost:") {
+	if !strings.Contains(address, "://") {
 		address = "https://" + address
 	}
 	u, err := url.Parse(address)

@@ -456,6 +456,7 @@ func TestOnlyWebsitesAreOpened(t *testing.T) {
 		"HTTP://old.example":       "http://old.example",
 		"github.com":               "https://github.com",
 		"localhost:8080":           "https://localhost:8080",
+		"192.168.0.1:8080/login":   "https://192.168.0.1:8080/login",
 
 		// An imported file could contain anything, and Windows would run it.
 		"":                                     "",
