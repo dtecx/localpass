@@ -7,20 +7,39 @@ import Vault from "./Vault";
 
 export default function App() {
   const [state, setState] = useState<State>();
+  const [replaced, setReplaced] = useState<string>(); // set after a backup has been restored
   const { error, run } = useAction();
 
   useEffect(() => {
     run(async () => setState(await Service.State()));
     // The program locks the vault, on request or after the auto-lock time, and says so here.
-    return Events.On("locked", () => setState((s) => s && { ...s, exists: true, locked: true }));
+    return Events.On("locked", () => setState((s) => s && { ...s, locked: true }));
   }, []);
   useEffect(reportActivity, []);
+
+  async function restore() {
+    const result = await Service.RestoreBackup();
+    if (!result.done) return; // the user has closed the dialog
+    setReplaced(result.replaced);
+    setState(await Service.State());
+  }
+
+  function open(state: State) {
+    setReplaced(undefined);
+    setState({ ...state, exists: true, locked: false });
+  }
 
   if (!state) return <p className="p-12 text-paper">{error}</p>;
   return (
     <>
-      {!state.locked && <Vault path={state.path} />}
-      <Cover exists={state.exists} open={!state.locked} onOpen={() => setState({ ...state, locked: false })} />
+      {!state.locked && <Vault path={state.path} onRestore={restore} />}
+      <Cover
+        exists={state.exists}
+        open={!state.locked}
+        replaced={replaced}
+        onOpen={() => open(state)}
+        onRestore={restore}
+      />
     </>
   );
 }

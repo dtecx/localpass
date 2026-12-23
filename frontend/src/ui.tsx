@@ -1,17 +1,78 @@
 import { Eye, EyeOff } from "lucide-react";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import { Service } from "../bindings/localpass/internal/app";
 
-const kinds = {
+const looks = {
   primary: "bg-cloth text-paper hover:bg-cloth-deep",
   plain: "bg-paper-dim text-ink hover:bg-line",
+  bare: "text-ink hover:bg-paper-dim",
   danger: "bg-danger text-paper hover:bg-danger-deep",
   onCloth: "text-paper hover:bg-cloth-light",
 };
 
-type ButtonProps = ComponentProps<"button"> & { kind?: keyof typeof kinds };
+type ButtonProps = ComponentProps<"button"> & { kind?: keyof typeof looks };
 
 export function Button({ kind = "plain", className = "", ...props }: ButtonProps) {
-  return <button type="button" className={`button ${kinds[kind]} ${className}`} {...props} />;
+  return <button type="button" className={`button ${looks[kind]} ${className}`} {...props} />;
+}
+
+type ConfirmProps = { question: string; yes: string; no: string; kind?: keyof typeof looks; onYes: () => void; children: ReactNode };
+
+// Confirm is a button that asks once more before it does something final.
+export function Confirm({ question, yes, no, kind, onYes, children }: ConfirmProps) {
+  const [asking, setAsking] = useState<boolean>(); // false after a refusal, which gives the focus back
+  if (!asking) {
+    return (
+      <Button kind={kind} autoFocus={asking === false} onClick={() => setAsking(true)}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <div
+      role="alertdialog"
+      aria-label={question}
+      className="flex items-center gap-2"
+      onKeyDown={(e) => e.key === "Escape" && setAsking(false)}
+    >
+      <span className="font-semibold">{question}</span>
+      <Button kind="danger" onClick={() => (setAsking(undefined), onYes())}>
+        {yes}
+      </Button>
+      <Button kind={kind} autoFocus onClick={() => setAsking(false)}>
+        {no}
+      </Button>
+    </div>
+  );
+}
+
+type ChoicesProps = {
+  legend: string;
+  value: string;
+  options: Record<string, ReactNode>;
+  onChange: (value: string) => void;
+};
+
+// Choices is a row of buttons, one of which is chosen.
+export function Choices({ legend, value, options, onChange }: ChoicesProps) {
+  const name = useId();
+  return (
+    <fieldset className="flex flex-wrap gap-2">
+      <legend className="sr-only">{legend}</legend>
+      {Object.entries(options).map(([option, label]) => (
+        <label key={option} className="button choice">
+          <input
+            type="radio"
+            name={name}
+            className="sr-only"
+            checked={option === value}
+            onChange={() => onChange(option)}
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
 }
 
 type FieldProps = ComponentProps<"input"> & { label: string; hint?: ReactNode };
@@ -49,6 +110,29 @@ export function PasswordField({ show = false, children, ...props }: FieldProps &
       {children}
     </Field>
   );
+}
+
+const strengths = [
+  "Very weak: one of the first guesses",
+  "Very weak: easy to guess",
+  "Weak: a guessing program would find it",
+  "Good: hard to guess",
+  "Strong: very hard to guess",
+];
+
+// Strength says how hard a password is to guess. The hints are texts that
+// someone would try first, such as the username.
+export function Strength({ password, hints }: { password: string; hints: string[] }) {
+  const [score, setScore] = useState<number>();
+  useEffect(() => {
+    let latest = true;
+    Service.Strength(password, hints).then((score) => latest && setScore(score));
+    return () => {
+      latest = false;
+    };
+  }, [password, hints.join("\n")]);
+  if (score === undefined) return null;
+  return <span className={score < 3 ? "font-semibold text-danger" : "font-semibold text-ink"}>{strengths[score]}</span>;
 }
 
 export function ErrorText({ children }: { children: string }) {

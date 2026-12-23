@@ -78,8 +78,19 @@
   .button svg {
     @apply size-4 shrink-0;
   }
+  .choice {
+    @apply bg-paper-dim hover:bg-line has-checked:bg-cloth has-checked:text-paper has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cloth;
+  }
   .input {
     @apply w-full rounded-md border border-ink-soft/70 bg-paper px-3 py-1.5 select-text placeholder:text-ink-soft hover:border-ink-soft focus:border-cloth focus:outline-2 focus:outline-offset-0 focus:outline-cloth;
+  }
+
+  /* One section on the spine. The open one has the colour of the list, so that they join. */
+  .nav-item {
+    @apply flex h-9 w-full items-center gap-2.5 rounded-l-md px-3 text-left hover:text-paper aria-current:bg-cloth aria-current:font-semibold aria-current:text-paper;
+  }
+  .nav-item svg {
+    @apply size-4 shrink-0;
   }
 
   /* On petrol the focus ring has to be light. */
@@ -89,6 +100,9 @@
   /* A row with the focus is white, and the list would cut off a ring around it. */
   .on-cloth li :focus-visible {
     @apply -outline-offset-4 outline-cloth;
+  }
+  .on-cloth .nav-item:focus-visible {
+    @apply -outline-offset-2 outline-butter;
   }
   .on-cloth * {
     scrollbar-color: #5f9195 transparent;
