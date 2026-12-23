@@ -1,6 +1,11 @@
 package vault
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"testing"
 )
@@ -64,6 +69,45 @@ func TestSearchOrdersTitlesLikeADictionary(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("order = %q\n want %q", got, want)
 	}
+}
+
+// A search decrypts every entry, but it needs only the titles, usernames and
+// addresses, so it must not leave all the passwords in memory.
+func TestSearchLeavesNoPasswordsInMemory(t *testing.T) {
+	const password = "only-in-the-sealed-entry" // a constant is not on the heap
+	v, _ := newVault(t)
+	for range 20 {
+		save(t, v, Entry{Title: "GitHub", Password: password})
+	}
+	runtime.GC() // twice, to get rid of what saving left behind
+	runtime.GC()
+
+	if found := searchTitles(t, v, "github"); len(found) != 20 {
+		t.Fatalf("found %d entries, want 20", len(found))
+	}
+
+	if n := bytes.Count(heap(t), []byte(password)); n != 0 {
+		t.Errorf("found the password in memory %d times", n)
+	}
+}
+
+// heap returns the contents of all objects in the memory managed by Go.
+func heap(t *testing.T) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "heap")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	debug.WriteHeapDump(file.Fd())
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dump, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dump
 }
 
 func TestSearchResultIsNeverNil(t *testing.T) {

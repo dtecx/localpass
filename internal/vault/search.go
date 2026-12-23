@@ -8,8 +8,8 @@ import (
 	"golang.org/x/text/language"
 )
 
-// Summary is what the list of entries shows. It has no password on purpose:
-// a password leaves the vault only when the user asks for that one entry.
+// Summary is the part of an entry that the list shows. It has no password on
+// purpose: a password leaves the vault only when the user asks for that entry.
 type Summary struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
@@ -38,11 +38,9 @@ func (v *Vault) Search(query string) ([]Summary, error) {
 	words := strings.Fields(strings.ToLower(query))
 	found := []Summary{}
 	for _, row := range rows {
-		s := Summary{ID: row.id}
-		if e, err := openEntry(v.key, row.id, row.sealed); err != nil {
-			s.Damaged = true
-		} else {
-			s.Title, s.Username, s.URL = e.Title, e.Username, e.URL
+		var s Summary
+		if err := openEntry(v.key, row.id, row.sealed, &s); err != nil {
+			s = Summary{ID: row.id, Damaged: true}
 		}
 		if s.matches(words) {
 			found = append(found, s)

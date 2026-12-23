@@ -45,17 +45,18 @@ func sealEntry(key []byte, e Entry) ([]byte, error) {
 	return seal(key, plaintext, entryLabel(e.ID)), nil
 }
 
-func openEntry(key []byte, id string, sealed []byte) (Entry, error) {
+// openEntry decrypts an entry into an Entry, or into a type with only some of
+// its fields. The other fields then never leave the buffer, which is wiped.
+func openEntry(key []byte, id string, sealed []byte, into any) error {
 	plaintext, err := open(key, sealed, entryLabel(id))
 	if err != nil {
-		return Entry{}, ErrDamagedEntry
+		return ErrDamagedEntry
 	}
 	defer clear(plaintext)
-	var e Entry
-	if err := json.Unmarshal(plaintext, &e); err != nil {
-		return Entry{}, ErrDamagedEntry
+	if json.Unmarshal(plaintext, into) != nil {
+		return ErrDamagedEntry
 	}
-	return e, nil
+	return nil
 }
 
 func entryLabel(id string) string {

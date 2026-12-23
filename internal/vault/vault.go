@@ -196,7 +196,11 @@ func (v *Vault) get(id string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	return openEntry(v.key, id, sealed)
+	var e Entry
+	if err := openEntry(v.key, id, sealed, &e); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
 }
 
 // Save adds the entry if its ID is empty and replaces the existing one otherwise.
