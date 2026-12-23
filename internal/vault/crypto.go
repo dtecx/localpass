@@ -4,6 +4,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"errors"
+	"runtime/debug"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -39,6 +40,7 @@ const (
 
 // deriveKey turns the master password into a 32-byte key with Argon2id.
 func deriveKey(password string, salt []byte, p kdfParams) []byte {
+	defer debug.FreeOSMemory() // otherwise the 256 MiB would stay with the program for minutes
 	return argon2.IDKey([]byte(password), salt, p.Time, p.MemoryKiB, p.Threads, keySize)
 }
 

@@ -3,6 +3,7 @@ package vault
 import (
 	"bytes"
 	"encoding/hex"
+	"runtime"
 	"testing"
 )
 
@@ -34,6 +35,16 @@ func TestDeriveKeyMatchesReferenceArgon2(t *testing.T) {
 
 	if want := unhex(t, knownKey); !bytes.Equal(got, want) {
 		t.Errorf("deriveKey = %x, want %x", got, want)
+	}
+}
+
+func TestDeriveKeyGivesItsMemoryBack(t *testing.T) {
+	deriveKey(knownPassword, make([]byte, saltSize), kdfParams{Time: 1, MemoryKiB: 128 * 1024, Threads: 4})
+
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	if held := (m.HeapSys - m.HeapReleased) >> 20; held > 64 {
+		t.Errorf("the program still holds %d MiB", held)
 	}
 }
 
