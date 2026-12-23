@@ -1,0 +1,16 @@
+# Build output
+/bin/
+*.syso
+/frontend/dist/
+/frontend/node_modules/
+
+# Generated from the Go code by `wails3 generate bindings`
+/frontend/bindings/
+
+# Wails task cache
+.task/
+.wails/
+
+# Vault files must never be committed
+*.db
+*.db-journal
