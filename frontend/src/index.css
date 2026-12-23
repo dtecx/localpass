@@ -60,6 +60,9 @@
   button {
     @apply cursor-default;
   }
+  input[type="search"]::-webkit-search-cancel-button {
+    filter: grayscale(1) brightness(3);
+  }
   input,
   textarea,
   select {
@@ -76,7 +79,7 @@
     @apply size-4 shrink-0;
   }
   .input {
-    @apply w-full rounded-md border border-line bg-paper px-3 py-1.5 select-text placeholder:text-ink-soft hover:border-ink-soft focus:border-cloth focus:outline-2 focus:outline-offset-0 focus:outline-cloth;
+    @apply w-full rounded-md border border-ink-soft/70 bg-paper px-3 py-1.5 select-text placeholder:text-ink-soft hover:border-ink-soft focus:border-cloth focus:outline-2 focus:outline-offset-0 focus:outline-cloth;
   }
 
   /* On petrol the focus ring has to be light. */
