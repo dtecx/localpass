@@ -1,6 +1,7 @@
 package clipboard
 
 import (
+	"bufio"
 	"os"
 	"os/exec"
 	"strings"
@@ -107,16 +108,41 @@ func TestCopyingAgainRestartsTheTime(t *testing.T) {
 	}
 }
 
+// Windows locks the clipboard only for a program that opens it with a window,
+// as most programs do, so the test starts one.
 func TestSecretIsRemovedEvenIfTheClipboardWasBusy(t *testing.T) {
-	var c Clipboard
-	copySecret(t, &c, 100*time.Millisecond)
-
-	// Hold the clipboard longer than one Clear is willing to wait.
-	err := withClipboard(func() error {
-		time.Sleep(900 * time.Millisecond)
-		return nil
-	})
+	holder := exec.Command("powershell", "-NoProfile", "-Command", `
+		Add-Type -AssemblyName System.Windows.Forms
+		$window = New-Object System.Windows.Forms.Form
+		$api = Add-Type -PassThru -Name Api -MemberDefinition '
+			[DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr window);
+			[DllImport("user32.dll")] public static extern bool CloseClipboard();'
+		"ready"
+		[void][Console]::ReadLine()
+		$api::OpenClipboard($window.Handle)
+		Start-Sleep -Seconds 2
+		[void]$api::CloseClipboard()`)
+	stdin, err := holder.StdinPipe()
 	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewScanner(stdout)
+	lines.Scan() // ready
+
+	var c Clipboard
+	copySecret(t, &c, 300*time.Millisecond)
+	stdin.Write([]byte("\n"))
+	if lines.Scan(); lines.Text() != "True" {
+		t.Fatalf("the other process could not open the clipboard: %q", lines.Text())
+	}
+	if err := holder.Wait(); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(1200 * time.Millisecond)
