@@ -40,7 +40,7 @@ The algorithms come from `golang.org/x/crypto`; the project contains no cryptogr
 
 ## Build and run
 
-You need Windows 10 or 11, [Go](https://go.dev/dl/) 1.27, [Node.js](https://nodejs.org/) 22 or newer
+You need Windows 10 or 11, [Go](https://go.dev/dl/) 1.27, [Node.js](https://nodejs.org/) 22.12 or newer
 and the Wails command:
 
 ```powershell
