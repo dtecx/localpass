@@ -48,10 +48,9 @@ func run(path string) error {
 		return err
 	}
 
-	var program *application.App
-	service := app.New(v, &clipboard.Clipboard{}, func() { program.Event.Emit("locked") })
-	var window *application.WebviewWindow
-	program = application.New(application.Options{
+	d := &desktop{} // its fields are set below, because the program needs the service first
+	service := app.New(v, &clipboard.Clipboard{}, d)
+	d.program = application.New(application.Options{
 		Name:     "LocalPass",
 		Services: []application.Service{application.NewService(service)},
 		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
@@ -61,16 +60,16 @@ func run(path string) error {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "LocalPass",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				window.Restore()
-				window.Focus()
+				d.window.Restore()
+				d.window.Focus()
 			},
 		},
 	})
-	window = program.Window.NewWithOptions(windowOptions())
-	program.Event.OnApplicationEvent(events.Windows.APMSuspend, func(*application.ApplicationEvent) {
+	d.window = d.program.Window.NewWithOptions(windowOptions())
+	d.program.Event.OnApplicationEvent(events.Windows.APMSuspend, func(*application.ApplicationEvent) {
 		service.Lock() // the computer is going to sleep
 	})
-	return program.Run()
+	return d.program.Run()
 }
 
 // windowOptions makes the title bar a part of the interface: both are petrol (#0C4A4E).

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -32,10 +33,24 @@ func (c *fakeClipboard) Clear() error {
 	return nil
 }
 
+// fakeDesktop stands in for the windows of the system.
+type fakeDesktop struct {
+	locks  int    // how many times the interface was told that the vault is locked
+	file   string // the file that the user picks; empty if they close the dialog
+	opened string // the address opened in the browser
+	typed  string
+}
+
+func (d *fakeDesktop) Locked()                                        { d.locks++ }
+func (d *fakeDesktop) OpenFile(title, pattern string) (string, error) { return d.file, nil }
+func (d *fakeDesktop) SaveFile(title, name string) (string, error)    { return d.file, nil }
+func (d *fakeDesktop) OpenURL(address string) error                   { d.opened = address; return nil }
+func (d *fakeDesktop) Type(text string) error                         { d.typed = text; return nil }
+
 type fixture struct {
 	*Service
 	clipboard *fakeClipboard
-	locks     int // how many times the interface was told that the vault is locked
+	desktop   *fakeDesktop
 }
 
 // newService returns a service with a new, unlocked vault.
@@ -45,8 +60,8 @@ func newService(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{clipboard: &fakeClipboard{}}
-	f.Service = New(v, f.clipboard, func() { f.locks++ })
+	f := &fixture{clipboard: &fakeClipboard{}, desktop: &fakeDesktop{}}
+	f.Service = New(v, f.clipboard, f.desktop)
 	t.Cleanup(func() { f.ServiceShutdown() })
 	if err := f.Create(master); err != nil {
 		t.Fatal(err)
@@ -77,8 +92,8 @@ func TestVaultLocksItselfWhenNobodyUsesIt(t *testing.T) {
 		time.Sleep(time.Second)
 		wantLocked(t, f, true)
 
-		if f.locks != 1 {
-			t.Errorf("the interface was told %d times, want once", f.locks)
+		if f.desktop.locks != 1 {
+			t.Errorf("the interface was told %d times, want once", f.desktop.locks)
 		}
 	})
 }
@@ -126,8 +141,8 @@ func TestUnlockStartsTheCountdownAgain(t *testing.T) {
 		wantLocked(t, f, false)
 		time.Sleep(time.Minute)
 		wantLocked(t, f, true)
-		if f.locks != 2 {
-			t.Errorf("the interface was told %d times, want 2", f.locks)
+		if f.desktop.locks != 2 {
+			t.Errorf("the interface was told %d times, want 2", f.desktop.locks)
 		}
 	})
 }
@@ -156,8 +171,8 @@ func TestWrongPasswordDoesNotStartAnything(t *testing.T) {
 		}
 
 		time.Sleep(time.Hour)
-		if f.locks != 1 {
-			t.Errorf("the interface was told %d times, want once", f.locks)
+		if f.desktop.locks != 1 {
+			t.Errorf("the interface was told %d times, want once", f.desktop.locks)
 		}
 	})
 }
@@ -305,7 +320,7 @@ func TestStateTellsWhereTheVaultIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(v, &fakeClipboard{}, func() {})
+	s := New(v, &fakeClipboard{}, &fakeDesktop{})
 	defer s.ServiceShutdown()
 
 	state, err := s.State()
@@ -327,5 +342,142 @@ func TestClosingTheProgramClearsTheClipboard(t *testing.T) {
 
 	if f.clipboard.text != "" {
 		t.Errorf("clipboard = %q after closing", f.clipboard.text)
+	}
+}
+
+func TestBackupAndRestore(t *testing.T) {
+	f := newService(t)
+	id := save(t, f, card)
+	f.desktop.file = filepath.Join(t.TempDir(), "backup.db")
+	if saved, err := f.Backup(); err != nil || saved != f.desktop.file {
+		t.Fatalf("Backup = %q, %v, want %q", saved, err, f.desktop.file)
+	}
+	if err := f.Delete(id); err != nil {
+		t.Fatal(err)
+	}
+
+	restored, err := f.RestoreBackup()
+
+	if err != nil || !restored.Done || restored.Replaced == "" {
+		t.Errorf("RestoreBackup = %+v, %v", restored, err)
+	}
+	if state, _ := f.State(); !state.Locked || f.desktop.locks != 1 {
+		t.Errorf("locked = %v, and the interface was told %d times, want once", state.Locked, f.desktop.locks)
+	}
+	if err := f.Unlock(master); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Edit(id); err != nil || got != card {
+		t.Errorf("after restoring: %+v, %v", got, err)
+	}
+}
+
+func TestPasswordsMoveThroughACSVFile(t *testing.T) {
+	from, to := newService(t), newService(t)
+	save(t, from, card)
+	from.desktop.file = filepath.Join(t.TempDir(), "passwords.csv")
+	to.desktop.file = from.desktop.file
+
+	if saved, err := from.ExportCSV(master); err != nil || saved != from.desktop.file {
+		t.Fatalf("ExportCSV = %q, %v", saved, err)
+	}
+	first, err := to.ImportCSV()
+	if want := (Imported{File: to.desktop.file, Added: 1}); err != nil || first != want {
+		t.Errorf("ImportCSV = %+v, %v, want %+v", first, err, want)
+	}
+	second, err := to.ImportCSV()
+	if want := (Imported{File: to.desktop.file, Skipped: 1}); err != nil || second != want {
+		t.Errorf("the second ImportCSV = %+v, %v, want %+v", second, err, want)
+	}
+
+	all, err := to.Search("")
+	if err != nil || len(all) != 1 {
+		t.Fatalf("Search = %+v, %v", all, err)
+	}
+	if got, err := to.Edit(all[0].ID); err != nil || got != card {
+		t.Errorf("imported %+v, %v, want %+v", got, err, card)
+	}
+}
+
+func TestExportWithAWrongPasswordWritesNothing(t *testing.T) {
+	f := newService(t)
+	save(t, f, card)
+	f.desktop.file = filepath.Join(t.TempDir(), "passwords.csv")
+
+	if _, err := f.ExportCSV("not the password"); !errors.Is(err, vault.ErrWrongPassword) {
+		t.Errorf("error = %v, want %v", err, vault.ErrWrongPassword)
+	}
+	if _, err := os.Stat(f.desktop.file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file was written anyway: %v", err)
+	}
+}
+
+func TestClosingADialogChangesNothing(t *testing.T) {
+	f := newService(t)
+	f.desktop.file = ""
+
+	saved, err := f.Backup()
+	if saved != "" || err != nil {
+		t.Errorf("Backup = %q, %v", saved, err)
+	}
+	restored, err := f.RestoreBackup()
+	if restored != (Restored{}) || err != nil {
+		t.Errorf("RestoreBackup = %+v, %v", restored, err)
+	}
+	imported, err := f.ImportCSV()
+	if imported != (Imported{}) || err != nil {
+		t.Errorf("ImportCSV = %+v, %v", imported, err)
+	}
+	saved, err = f.ExportCSV(master)
+	if saved != "" || err != nil {
+		t.Errorf("ExportCSV = %q, %v", saved, err)
+	}
+	if state, _ := f.State(); state.Locked {
+		t.Error("the vault is locked")
+	}
+}
+
+func TestOnlyWebsitesAreOpened(t *testing.T) {
+	f := newService(t)
+	for address, want := range map[string]string{
+		"https://github.com/login": "https://github.com/login",
+		"HTTP://old.example":       "http://old.example",
+		"github.com":               "https://github.com",
+		"localhost:8080":           "https://localhost:8080",
+
+		// An imported file could contain anything, and Windows would run it.
+		"":                                     "",
+		"javascript:alert(1)":                  "",
+		"file:///C:/Windows/System32/calc.exe": "",
+		`C:\Windows\System32\calc.exe`:         "",
+		`\\server\share\program.exe`:           "",
+		"ms-settings:privacy":                  "",
+		"https://":                             "",
+	} {
+		f.desktop.opened = ""
+		id := save(t, f, vault.Fields{Title: "a", URL: address})
+
+		err := f.OpenWebsite(id)
+
+		if f.desktop.opened != want || (want == "") != errors.Is(err, ErrAddress) {
+			t.Errorf("%q: opened %q, %v, want %q", address, f.desktop.opened, err, want)
+		}
+	}
+}
+
+func TestLoginIsTypedWithoutEnter(t *testing.T) {
+	f := newService(t)
+
+	for _, tt := range []struct {
+		fields vault.Fields
+		want   string
+	}{
+		{card, "Jan Nowak\ts3cret"},
+		{vault.Fields{Title: "a", Password: "s3cret"}, "s3cret"},
+		{vault.Fields{Title: "a", Username: "octocat"}, "octocat"},
+	} {
+		if err := f.Type(save(t, f, tt.fields)); err != nil || f.desktop.typed != tt.want {
+			t.Errorf("typed %q, %v, want %q", f.desktop.typed, err, tt.want)
+		}
 	}
 }

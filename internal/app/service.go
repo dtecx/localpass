@@ -3,7 +3,9 @@ package app
 
 import (
 	"errors"
+	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,9 +17,20 @@ import (
 // clipboardTime is how long a copied password or username can be pasted.
 const clipboardTime = 20 * time.Second
 
+var ErrAddress = errors.New("this is not the address of a website")
+
 type clipboard interface {
 	Copy(secret string, ttl time.Duration) error
 	Clear() error
+}
+
+// Desktop is everything that needs the window of the program or other windows.
+type Desktop interface {
+	Locked()                                                 // tells the interface to hide everything
+	OpenFile(title, pattern string) (path string, err error) // the path is empty if the user closes the dialog
+	SaveFile(title, name string) (path string, err error)
+	OpenURL(address string) error
+	Type(text string) error // types into the window that was used before this one
 }
 
 // Service is the API of the user interface: Wails makes every exported method
@@ -26,16 +39,16 @@ type clipboard interface {
 type Service struct {
 	vault     *vault.Vault
 	clipboard clipboard
-	onLock    func() // tells the interface to hide everything
+	desktop   Desktop
 
 	mu      sync.Mutex
 	idle    *time.Timer // locks the vault when it fires; nil while the vault is locked
 	timeout time.Duration
 }
 
-// New returns the service of the given vault. onLock is called after each lock.
-func New(v *vault.Vault, c clipboard, onLock func()) *Service {
-	return &Service{vault: v, clipboard: c, onLock: onLock}
+// New returns the service of the given vault.
+func New(v *vault.Vault, c clipboard, d Desktop) *Service {
+	return &Service{vault: v, clipboard: c, desktop: d}
 }
 
 // ServiceShutdown is called by Wails when the program closes.
@@ -106,7 +119,7 @@ func (s *Service) Lock() {
 	}
 	s.mu.Unlock()
 	if unlocked {
-		s.onLock()
+		s.desktop.Locked()
 	}
 }
 
@@ -237,6 +250,43 @@ func (s *Service) CopyText(text string) error {
 	return s.clipboard.Copy(text, clipboardTime)
 }
 
+// OpenWebsite opens the address of an entry in the browser. An imported file may
+// contain anything, and Windows would also run a program given this way, so only
+// addresses of websites are accepted.
+func (s *Service) OpenWebsite(id string) error {
+	e, err := s.vault.Get(id)
+	if err != nil {
+		return err
+	}
+	address := e.URL
+	if !strings.Contains(address, ":") || strings.HasPrefix(address, "localhost:") {
+		address = "https://" + address
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ErrAddress
+	}
+	return s.desktop.OpenURL(u.String())
+}
+
+// Type types the username and the password into the window that was used before
+// this one. It does not press Enter, so if that is the wrong window, for example
+// a chat, nothing is sent.
+func (s *Service) Type(id string) error {
+	e, err := s.vault.Get(id)
+	if err != nil {
+		return err
+	}
+	return s.desktop.Type(strings.Trim(e.Username+"\t"+e.Password, "\t"))
+}
+
+func (s *Service) Health() (vault.Health, error) { return s.vault.Health() }
+
+// Strength estimates how hard a password is to guess, from 0 to 4.
+func (s *Service) Strength(password string, hints []string) int {
+	return vault.Strength(password, hints...)
+}
+
 // Generated is a proposed password with its strength.
 type Generated struct {
 	Password    string  `json:"password"`
@@ -246,4 +296,9 @@ type Generated struct {
 func (s *Service) Generate(o generator.Options) (Generated, error) {
 	password, err := generator.Password(o)
 	return Generated{password, generator.EntropyBits(o)}, err
+}
+
+func (s *Service) GeneratePhrase(words int) (Generated, error) {
+	phrase, err := generator.Phrase(words)
+	return Generated{phrase, generator.PhraseEntropyBits(words)}, err
 }
