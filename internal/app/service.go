@@ -195,6 +195,12 @@ func (s *Service) CopyPassword(id string) error {
 	return s.clipboard.Copy(e.Password, clipboardTime)
 }
 
+// CopyText copies what the user has selected on a page. A password copied by hand
+// must not stay on the clipboard any longer than one copied with the button.
+func (s *Service) CopyText(text string) error {
+	return s.clipboard.Copy(text, clipboardTime)
+}
+
 // Generated is a proposed password with its strength.
 type Generated struct {
 	Password    string  `json:"password"`

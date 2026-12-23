@@ -204,6 +204,18 @@ func TestCopyUsesTheClipboardForALimitedTime(t *testing.T) {
 	}
 }
 
+func TestTextSelectedByTheUserIsCopiedTheSameWay(t *testing.T) {
+	f := newService(t)
+
+	if err := f.CopyText("part of a note"); err != nil {
+		t.Fatal(err)
+	}
+
+	if f.clipboard.text != "part of a note" || f.clipboard.ttl != 20*time.Second {
+		t.Errorf("clipboard got %q for %v", f.clipboard.text, f.clipboard.ttl)
+	}
+}
+
 func TestStateTellsWhereTheVaultIs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "my.vault")
 	v, err := vault.Open(path)
