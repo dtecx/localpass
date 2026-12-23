@@ -50,7 +50,7 @@ func (v *Vault) Export(master string) ([]Fields, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.openKey(master); err != nil {
+	if err := h.check(master); err != nil {
 		return nil, err
 	}
 	var list []Fields

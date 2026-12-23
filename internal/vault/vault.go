@@ -155,7 +155,7 @@ func (v *Vault) ChangeMaster(current, next string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := old.openKey(current); err != nil {
+	if err := old.check(current); err != nil {
 		return err
 	}
 	h, err := newHeader(next, v.key)
@@ -336,4 +336,11 @@ func (h header) openKey(master string) ([]byte, error) {
 		return nil, ErrWrongPassword
 	}
 	return key, nil
+}
+
+// check returns an error if the master password is wrong.
+func (h header) check(master string) error {
+	key, err := h.openKey(master)
+	clear(key) // a second copy of the vault key, which must not stay in memory
+	return err
 }
