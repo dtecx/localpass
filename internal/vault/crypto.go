@@ -23,6 +23,20 @@ type kdfParams struct {
 	Threads   uint8
 }
 
+// defaultKDF is the cost of new vaults. RFC 9106 asks for 3 passes and 4 lanes
+// with at least 64 MiB; 256 MiB makes every guess about four times slower
+// and still unlocks the vault in a fraction of a second.
+var defaultKDF = kdfParams{Time: 3, MemoryKiB: 256 * 1024, Threads: 4}
+
+// Limits for costs read from a file, so that a damaged file can neither crash
+// the program nor make it ask for all the memory.
+const (
+	maxTime      = 20
+	minMemoryKiB = 8 * 1024
+	maxMemoryKiB = 1024 * 1024
+	maxThreads   = 255
+)
+
 // deriveKey turns the master password into a 32-byte key with Argon2id.
 func deriveKey(password string, salt []byte, p kdfParams) []byte {
 	return argon2.IDKey([]byte(password), salt, p.Time, p.MemoryKiB, p.Threads, keySize)
