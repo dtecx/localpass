@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 348" font-family="'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title text">
+  <title id="title">How LocalPass protects the vault</title>
+  <desc id="text">In memory, Argon2id turns the master password and a salt into the master key. The master key opens the vault key. The vault key opens and seals the entries. In the file vault.db there are only the salt, the sealed vault key and the sealed entries.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#f4be5e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <!-- Marbled paper: what is covered with it is sealed. -->
+    <g id="marble">
+      <path fill="#0c4a4e" d="M0 0h20v68H0z"/>
+      <path fill="#e4573d" d="M0 0h20v7C13 15 6 11 0 21z"/>
+      <path fill="#f4be5e" d="M0 25c7-9 13-4 20-13v9C13 30 7 26 0 34z"/>
+      <path fill="#bfe0d6" d="M0 40c8-9 13-3 20-13v14C12 50 8 44 0 54z"/>
+      <path fill="#e4573d" d="M0 60c8-9 12-4 20-13v10c-6 6-11 5-14 11H0z"/>
+    </g>
+    <clipPath id="edge"><path d="M6 0h14v68H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6z"/></clipPath>
+  </defs>
+
+  <rect width="880" height="348" rx="10" fill="#0c4a4e"/>
+  <path d="M0 198h880v140a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10z" fill="#083639"/>
+  <g fill="#bfe0d6" font-size="14">
+    <text x="28" y="36">In memory</text>
+    <text x="28" y="322">In the file <tspan font-weight="600" fill="#fcfdfc">vault.db</tspan></text>
+  </g>
+
+  <g stroke="#f4be5e" stroke-width="2" fill="none">
+    <path d="M204 90h132" marker-end="url(#tip)"/>
+    <path d="M484 90h96" marker-end="url(#tip)"/>
+    <path d="M704 90h48" marker-end="url(#tip)" marker-start="url(#tip)"/>
+    <path d="M270 226V104" marker-end="url(#tip)"/>
+    <path d="M532 226V104" marker-end="url(#tip)"/>
+    <path d="M728 226V104" marker-end="url(#tip)" marker-start="url(#tip)"/>
+  </g>
+
+  <g fill="#fcfdfc">
+    <rect x="28" y="56" width="176" height="68" rx="6"/>
+    <rect x="340" y="56" width="144" height="68" rx="6"/>
+    <rect x="584" y="56" width="120" height="68" rx="6"/>
+    <rect x="756" y="56" width="96" height="68" rx="6"/>
+    <rect x="200" y="230" width="140" height="68" rx="6"/>
+    <rect x="447" y="230" width="170" height="68" rx="6"/>
+    <rect x="637" y="230" width="215" height="68" rx="6"/>
+  </g>
+  <g clip-path="url(#edge)" transform="translate(447 230)"><use href="#marble"/></g>
+  <g clip-path="url(#edge)" transform="translate(637 230)"><use href="#marble"/></g>
+
+  <g fill="#0b2729" font-size="17" font-weight="700">
+    <text x="44" y="87">Master password</text>
+    <text x="356" y="87">Master key</text>
+    <text x="600" y="87">Vault key</text>
+    <text x="772" y="87">Entries</text>
+    <text x="216" y="261">Salt</text>
+    <text x="481" y="261">Vault key</text>
+    <text x="671" y="261">Entries</text>
+  </g>
+  <g fill="#4a6466" font-size="13">
+    <text x="44" y="108">never stored</text>
+    <text x="356" y="108">wiped after use</text>
+    <text x="600" y="108">random</text>
+    <text x="772" y="108">readable</text>
+    <text x="216" y="282">16 random bytes</text>
+    <text x="481" y="282">sealed</text>
+    <text x="671" y="282">each one sealed on its own</text>
+  </g>
+  <g fill="#fcfdfc" font-size="13" text-anchor="middle">
+    <text x="270" y="58" font-size="15" font-weight="700">Argon2id</text>
+    <text x="270" y="76">256 MiB, 3 passes</text>
+    <text x="532" y="78">opens</text>
+    <text x="740" y="162" text-anchor="start">XChaCha20-Poly1305</text>
+    <text x="544" y="162" text-anchor="start">XChaCha20-Poly1305</text>
+  </g>
+</svg>
