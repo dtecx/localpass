@@ -1,9 +1,11 @@
 package vault
 
 import (
-	"cmp"
 	"slices"
 	"strings"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 // Summary is what the list of entries shows. It has no password on purpose:
@@ -46,9 +48,8 @@ func (v *Vault) Search(query string) ([]Summary, error) {
 			found = append(found, s)
 		}
 	}
-	slices.SortFunc(found, func(a, b Summary) int {
-		return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
-	})
+	order := collate.New(language.Polish, collate.IgnoreCase) // Ł goes after L, not after Z
+	slices.SortFunc(found, func(a, b Summary) int { return order.CompareString(a.Title, b.Title) })
 	return found, nil
 }
 

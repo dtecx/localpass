@@ -52,6 +52,20 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestSearchOrdersTitlesLikeADictionary(t *testing.T) {
+	v, _ := newVault(t)
+	for _, title := range []string{"Zoom", "Mapy", "łódź.pl", "Źródło", "lot", "Ćma", "Dom", "Cyfra+", "ubezpieczenie", "Órka", "Poczta"} {
+		save(t, v, Entry{Title: title})
+	}
+
+	got := searchTitles(t, v, "")
+
+	want := []string{"Cyfra+", "Ćma", "Dom", "lot", "łódź.pl", "Mapy", "Órka", "Poczta", "ubezpieczenie", "Zoom", "Źródło"}
+	if !slices.Equal(got, want) {
+		t.Errorf("order = %q\n want %q", got, want)
+	}
+}
+
 func TestSearchResultIsNeverNil(t *testing.T) {
 	v, _ := newVault(t)
 
