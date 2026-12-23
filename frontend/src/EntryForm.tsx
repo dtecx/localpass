@@ -10,7 +10,7 @@ type Props = {
   id: string; // empty for a new entry
   start?: Partial<Fields>; // what a new entry begins with
   folders: string[];
-  onSaved: (id: string) => void;
+  onSaved: (id: string, saved: Fields) => void;
   onCancel: () => void;
 };
 
@@ -55,7 +55,8 @@ export default function EntryForm({ id, start, folders, onSaved, onCancel }: Pro
     // What was typed for another kind before the user chose this one must not stay there unseen.
     const unused = Object.values(kinds).flatMap((kind) => Object.keys(kind.fields)).filter((name) => !(name in fields));
     const empty = Object.fromEntries(unused.map((name) => [name, ""]));
-    run(async () => onSaved(await Service.Save(id, id ? form : { ...form, ...empty })));
+    const saved = id ? form : { ...form, ...empty };
+    run(async () => onSaved(await Service.Save(id, saved), saved));
   };
 
   const inputs: Partial<Record<keyof Fields, React.ReactNode>> = {

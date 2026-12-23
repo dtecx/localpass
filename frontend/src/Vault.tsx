@@ -1,7 +1,7 @@
 import { FileDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Service } from "../bindings/localpass/internal/app";
-import type { Health, Summary } from "../bindings/localpass/internal/vault";
+import type { Fields, Health, Summary } from "../bindings/localpass/internal/vault";
 import Details from "./Details";
 import EntryForm from "./EntryForm";
 import { fieldName, kinds } from "./kinds";
@@ -151,8 +151,11 @@ export default function Vault({ path, onRestore }: Props) {
                 id={page === "edit" ? selected.id : ""}
                 start={section.fields}
                 folders={sections.folders.map((folder) => folder.name)}
-                onSaved={(id) => {
-                  if (page === "new") openSection("all"); // it may not belong to the open section
+                onSaved={(id, saved) => {
+                  const wanted = Object.entries(section.fields ?? {});
+                  const belongs = wanted.every(([name, value]) => saved[name as keyof Fields] === value);
+                  if (!belongs || (page === "new" && !section.fields)) setKey("all"); // where every entry is
+                  setQuery("");
                   reload();
                   select(id);
                 }}
