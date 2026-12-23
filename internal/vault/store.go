@@ -37,6 +37,10 @@ CREATE TABLE vault (
 	salt           BLOB    NOT NULL,
 	sealed_key     BLOB    NOT NULL
 ) STRICT;
+CREATE TABLE entries (
+	id     TEXT PRIMARY KEY,
+	sealed BLOB NOT NULL
+) STRICT;
 PRAGMA user_version = 1;
 COMMIT;`
 
@@ -105,4 +109,30 @@ func (s *store) insertHeader(h header) error {
 		VALUES (1, ?, ?, ?, ?, ?)`,
 		h.kdf.Time, h.kdf.MemoryKiB, h.kdf.Threads, h.salt, h.sealedKey)
 	return err
+}
+
+func (s *store) entry(id string) ([]byte, error) {
+	var sealed []byte
+	err := s.db.QueryRow("SELECT sealed FROM entries WHERE id = ?", id).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return sealed, err
+}
+
+func (s *store) putEntry(id string, sealed []byte) error {
+	_, err := s.db.Exec(`INSERT INTO entries (id, sealed) VALUES (?, ?)
+		ON CONFLICT (id) DO UPDATE SET sealed = excluded.sealed`, id, sealed)
+	return err
+}
+
+func (s *store) deleteEntry(id string) error {
+	result, err := s.db.Exec("DELETE FROM entries WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
 }

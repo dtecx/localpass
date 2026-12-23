@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -20,10 +21,15 @@ const minMasterLength = 12
 var (
 	ErrNoVault       = errors.New("no vault has been created yet")
 	ErrExists        = errors.New("a vault already exists")
+	ErrLocked        = errors.New("the vault is locked")
 	ErrWrongPassword = errors.New("wrong master password")
 	ErrShortPassword = fmt.Errorf("the master password needs at least %d characters", minMasterLength)
 	ErrDamaged       = errors.New("the vault file is damaged")
 	ErrNewerFormat   = errors.New("this vault was made by a newer version of LocalPass")
+	ErrNotFound      = errors.New("this entry no longer exists")
+	ErrDamagedEntry  = errors.New("this entry is damaged and cannot be read")
+	ErrNoTitle       = errors.New("the title is required")
+	ErrTooLong       = fmt.Errorf("a field is longer than %d bytes", maxFieldLength)
 )
 
 // labelKey is the seal label of the vault key.
@@ -116,6 +122,66 @@ func (v *Vault) Locked() bool {
 	defer v.mu.Unlock()
 
 	return v.key == nil
+}
+
+// Get returns one entry with its password.
+func (v *Vault) Get(id string) (Entry, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.get(id)
+}
+
+func (v *Vault) get(id string) (Entry, error) {
+	if v.key == nil {
+		return Entry{}, ErrLocked
+	}
+	sealed, err := v.store.entry(id)
+	if err != nil {
+		return Entry{}, err
+	}
+	return openEntry(v.key, id, sealed)
+}
+
+// Save adds the entry if its ID is empty and replaces the existing one otherwise.
+// It returns the entry as stored.
+func (v *Vault) Save(e Entry) (Entry, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.key == nil {
+		return Entry{}, ErrLocked
+	}
+	if err := e.check(); err != nil {
+		return Entry{}, err
+	}
+	e.UpdatedAt = time.Now().UTC()
+	if e.ID == "" {
+		e.ID = rand.Text()
+		e.CreatedAt = e.UpdatedAt
+	} else {
+		old, err := v.get(e.ID)
+		if err != nil {
+			return Entry{}, err
+		}
+		e.CreatedAt = old.CreatedAt
+	}
+	sealed, err := sealEntry(v.key, e)
+	if err != nil {
+		return Entry{}, err
+	}
+	return e, v.store.putEntry(e.ID, sealed)
+}
+
+// Delete removes an entry for good.
+func (v *Vault) Delete(id string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.key == nil {
+		return ErrLocked
+	}
+	return v.store.deleteEntry(id)
 }
 
 // newHeader seals the vault key under a new master password.
