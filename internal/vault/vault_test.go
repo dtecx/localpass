@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -184,5 +185,22 @@ func TestUnlockRejectsImpossibleKDFCost(t *testing.T) {
 
 			wantErr(t, v.Unlock(master), ErrDamaged)
 		})
+	}
+}
+
+func TestLockWipesTheKey(t *testing.T) {
+	v, _ := newVault(t)
+	first := v.key
+	if err := v.Unlock(master); err != nil { // unlocking again makes a second copy
+		t.Fatal(err)
+	}
+	second := v.key
+
+	v.Lock()
+
+	for i, key := range [][]byte{first, second} {
+		if !bytes.Equal(key, make([]byte, keySize)) {
+			t.Errorf("copy %d of the vault key is still in memory", i+1)
+		}
 	}
 }

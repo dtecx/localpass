@@ -109,6 +109,7 @@ func (v *Vault) Unlock(master string) error {
 	if err != nil {
 		return err
 	}
+	clear(v.key) // set if the vault is unlocked twice
 	v.key = key
 	return nil
 }
