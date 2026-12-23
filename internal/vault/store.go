@@ -136,3 +136,25 @@ func (s *store) deleteEntry(id string) error {
 	}
 	return nil
 }
+
+type entryRow struct {
+	id     string
+	sealed []byte
+}
+
+func (s *store) entries() ([]entryRow, error) {
+	rows, err := s.db.Query("SELECT id, sealed FROM entries")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var all []entryRow
+	for rows.Next() {
+		var r entryRow
+		if err := rows.Scan(&r.id, &r.sealed); err != nil {
+			return nil, err
+		}
+		all = append(all, r)
+	}
+	return all, rows.Err()
+}
